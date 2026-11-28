@@ -13,7 +13,9 @@ npm ci
 cp -n .env.example .env.local
 ```
 
-Set `OPENAI_API_KEY` in `.env.local`. The example selects `gpt-6-luna`. If needed, set `OPENAI_MODEL` to another model your project can use with structured outputs. The server sends the transcript and lesson context to OpenAI and keeps the key server-side.
+Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6-luna`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the Hindi reply. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
+
+The tutor receives text only. The server sends its finished reply to `gpt-audio-1.5` for Hindi playback and checks the returned transcript before using the audio. Replay reuses that recording. Fixed prompts have bundled Hindi recordings.
 
 ```sh
 npm run dev -- --host 127.0.0.1 --port 5184 --strictPort

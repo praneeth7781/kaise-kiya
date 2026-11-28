@@ -3,151 +3,239 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { createInterpretMiddleware } from '../server/interpret.js'
-import { claimSchema, lessonContext } from '../src/claimSchema.js'
-import { createSession, gradeTurn, lessonContext as contextFor } from '../src/claims.js'
+import { lessonContext, openingQuestion } from '../src/lesson.js'
+import { calculatorTool } from '../server/calculator.js'
+import { tutorSchema } from '../server/tutorSchema.js'
 
-const input = { transcript: 'मेरा हिसाब 90', context: { lesson: lessonContext, steps: [], pending: null, answer: null } }
-const extracted = { claims: [{
-  id: 'c1', kind: 'answer', quote: 'मेरा हिसाब 90', meaning: 'बच्चे ने कुल 90 रुपये बताए।',
-  operation: null, quantities: [], statedResult: 90, resultQuote: '90', scope: 'final', target: null, ambiguity: null,
-}] }
-const textOutput = data => ({ status: 'completed', output: [{
-  type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(data) }],
-}] })
+const context = { lesson: lessonContext, steps: [], history: [], answer: null, prompt: openingQuestion }
+const input = { transcript: 'मेरा हिसाब 90', context }
+const baseTurn = {
+  prompt: 'यह रकम कैसे निकाली?',
+  ready: false,
+  finalStepId: null,
+  targetExpression: null,
+  answerRevisionQuote: null,
+  steps: [],
+  answer: { quote: input.transcript, value: 90 }
+}
+const message = (turn) => ({
+  type: 'message',
+  role: 'assistant',
+  content: [{ type: 'output_text', text: JSON.stringify(turn) }]
+})
+const response = (...output) => Response.json({ status: 'completed', output })
+const toolCall = (id, expressions) => ({
+  type: 'function_call',
+  name: 'calculate',
+  call_id: id,
+  arguments: JSON.stringify({ expressions })
+})
 
 async function invoke(middleware, body = input, headers = {}) {
   const request = Readable.from([Buffer.from(JSON.stringify(body))])
-  Object.assign(request, { method: 'POST', url: '/api/interpret', headers: { host: 'localhost:5184', 'content-type': 'application/json', ...headers } })
-  const response = Object.assign(new EventEmitter(), {
-    writeHead(status, responseHeaders) { this.status = status; this.headers = responseHeaders },
-    end(text) { this.payload = JSON.parse(text); this.writableEnded = true },
+  Object.assign(request, {
+    method: 'POST',
+    url: '/api/interpret',
+    headers: { host: 'localhost:5184', 'content-type': 'application/json', ...headers }
   })
-  await middleware(request, response, () => assert.fail('API request routed to static content'))
-  return response
+  const res = Object.assign(new EventEmitter(), {
+    writeHead(status, fields) {
+      this.status = status
+      this.headers = fields
+    },
+    end(text) {
+      this.payload = JSON.parse(text)
+      this.writableEnded = true
+    }
+  })
+  await middleware(request, res, () => assert.fail('unexpected fallthrough'))
+  return res
 }
-
-test('interpreter sends strict Responses schema and returns grounded child claims', async () => {
-  let sent
+function harness(provider, settings = {}) {
+  const requests = []
   const middleware = createInterpretMiddleware({
-    apiKey: 'unit-test-placeholder', model: 'configured-model',
+    apiKey: 'unit-test-placeholder',
     fetchImpl: async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses')
       assert.equal(options.headers.Authorization, 'Bearer unit-test-placeholder')
-      sent = JSON.parse(options.body)
-      return Response.json(textOutput(extracted))
+      const body = JSON.parse(options.body)
+      requests.push(body)
+      return provider(requests.length, body, options)
     },
+    ...settings
   })
-  const response = await invoke(middleware)
-  assert.equal(response.status, 200)
-  assert.equal(response.headers['Cache-Control'], 'no-store')
-  assert.deepEqual(response.payload, extracted)
-  assert.deepEqual(JSON.parse(sent.input[0].content), input)
-  assert.equal(sent.store, false)
-  assert.equal(sent.model, 'configured-model')
-  assert.deepEqual(sent.text.format, { type: 'json_schema', name: 'kaise_kiya_claims', strict: true, schema: claimSchema })
-})
+  return { requests, invoke: (body, headers) => invoke(middleware, body, headers) }
+}
 
-test('server rejects extra data, oversized input and foreign requests before contacting a provider', async () => {
-  const middleware = createInterpretMiddleware({ apiKey: 'test', fetchImpl: () => assert.fail('unexpected upstream call') })
-  assert.equal((await invoke(middleware, { ...input, audio: 'unused' })).status, 400)
-  assert.equal((await invoke(middleware, { ...input, context: { ...input.context, steps: [{ id: 's1', userProfile: {} }] } })).status, 400)
-  assert.equal((await invoke(middleware, input, { origin: 'https://elsewhere.example' })).status, 403)
-  assert.equal((await invoke(middleware, input, { 'content-length': 999999 })).status, 413)
-  const missing = await invoke(createInterpretMiddleware({ apiKey: '' }))
-  assert.equal(missing.status, 503)
-  assert.equal(missing.payload.error.code, 'not_configured')
+test('the model decides the reply to a bare answer without inventing a calculation', async () => {
+  const h = harness(() => response(message(baseTurn)))
+  const res = await h.invoke()
+  assert.equal(res.status, 200)
+  assert.deepEqual(res.payload, { prompt: baseTurn.prompt, ready: false, steps: [], answer: baseTurn.answer })
+  assert.equal(res.headers['Cache-Control'], 'no-store')
+  assert.equal(h.requests[0].model, 'gpt-6-luna')
+  assert.equal(h.requests[0].store, false)
+  assert.deepEqual(h.requests[0].tools, [calculatorTool])
+  assert.deepEqual(h.requests[0].text.format, {
+    type: 'json_schema',
+    name: 'maths_tutor_turn',
+    strict: true,
+    schema: tutorSchema
+  })
+  assert.deepEqual(JSON.parse(h.requests[0].input[0].content), input)
 })
+const reasoning = { type: 'reasoning', id: 'rs-test', summary: [], encrypted_content: 'test-ciphertext' }
+const quote = 'अड़तालीस तीन बार जोड़े तो 134 हुए'
+const row = {
+  id: 's1',
+  quote,
+  meaning: 'तीन किलो की कीमत',
+  correctionQuote: null,
+  expression: '48 + 48 + 48',
+  statedResult: 134,
+  statedResultQuote: '134',
+  status: 'error',
+  answerQuote: null
+}
+const wrong = {
+  ...baseTurn,
+  prompt: 'अड़तालीस तीन बार जोड़ने पर कितने रुपये हुए?',
+  steps: [row],
+  answer: { quote, value: 134 }
+}
+test('a real function call executes arithmetic; its result and reasoning items reach the next model request', async () => {
+  const h = harness(
+    (n, body) => {
+      if (n === 1) return response(reasoning, toolCall('call-1', ['48+48+48']))
+      assert.deepEqual(body.input[1], reasoning)
+      assert.equal(body.input[2].type, 'function_call')
+      assert.equal(body.input[3].type, 'function_call_output')
+      assert.equal(body.input[3].call_id, 'call-1')
+      assert.deepEqual(JSON.parse(body.input[3].output), {
+        calculations: [{ expression: '48 + 48 + 48', result: 144 }]
+      })
+      return response(message(wrong))
+    },
+    { model: 'configured-tutor' }
+  )
+  const res = await h.invoke({ transcript: quote, context })
+  assert.equal(res.status, 200)
+  assert.equal(res.payload.ready, false)
+  assert.equal(res.payload.prompt, wrong.prompt)
+  assert.equal(res.payload.steps[0].equation, '48 + 48 + 48 = ?')
+  assert.equal(res.payload.steps[0].statedResult, 134)
+  assert.equal(res.payload.steps[0].expectedResult, 144)
+  assert.equal(h.requests[1].model, 'configured-tutor')
 
-test('second turns accept the real grader context, including earlier answers and subtotals', async () => {
-  const subtotalText = 'दो किलो के छियानवे रुपये हुए।'
-  const subtotal = { claims: [{
-    id: 'c1', kind: 'calculation', quote: subtotalText, meaning: 'दो किलो की कीमत 96 रुपये।',
-    operation: 'multiply', quantities: [
-      { value: 2, unit: 'kg', source: 'spoken', evidence: 'दो', ref: null },
-      { value: 48, unit: 'rate', source: 'lesson', evidence: '', ref: null },
-    ],
-    statedResult: 96, resultQuote: 'छियानवे', scope: 'intermediate', target: null, ambiguity: null,
-  }] }
-  const first = gradeTurn(createSession(), input.transcript, extracted)
-  const second = gradeTurn(first, subtotalText, subtotal)
-  assert.equal(first.answer.value, 90)
-  assert.equal(second.steps[0].equation, '2 × 48 = 96')
-  const contexts = []
-  const middleware = createInterpretMiddleware({ apiKey: 'test', fetchImpl: async (_, options) => {
-    contexts.push(JSON.parse(JSON.parse(options.body).input[0].content).context)
-    return Response.json(textOutput(extracted))
-  } })
-  for (const session of [first, second]) {
-    const res = await invoke(middleware, { transcript: input.transcript, context: contextFor(session) })
-    assert.equal(res.status, 200)
+  const correction = 'नहीं, 144 हुए'
+  const nextContext = {
+    ...context,
+    history: [quote],
+    steps: res.payload.steps,
+    answer: res.payload.answer,
+    prompt: res.payload.prompt
   }
-  assert.deepEqual(contexts[1], contextFor(second))
-  assert.equal(contexts[1].pending.id, second.steps[0].id)
-  assert.equal(contexts[1].lesson.question, 'आम अड़तालीस रुपये किलो हैं। तीन किलो आम के कितने रुपये होंगे?')
-})
-
-test('an extraction with a misquoted result gets one repair before the child sees feedback', async () => {
-  const transcript = 'मैंने अड़तालीस को तीन बार जोड़ा तो एक सौ चौंतीस आए।'
-  const claim = {
-    id: 'c1', kind: 'calculation', quote: transcript, meaning: 'अड़तालीस तीन बार जोड़े।',
-    operation: 'repeat_add', quantities: [
-      { value: 48, unit: 'money', source: 'spoken', evidence: 'अड़तालीस', ref: null },
-      { value: 3, unit: 'scalar', source: 'spoken', evidence: 'तीन बार', ref: null },
-    ],
-    statedResult: 134, resultQuote: 'एक सौ चौंतीस', scope: 'final', target: null, ambiguity: null,
+  const fixed = {
+    ...wrong,
+    prompt: 'हाँ, तुमने हर किलो की रकम जोड़ ली!',
+    ready: true,
+    finalStepId: 's1',
+    targetExpression: '3*48',
+    answer: { quote: correction, value: 144 },
+    steps: [
+      { ...row, correctionQuote: correction, statedResult: 144, statedResultQuote: '144', status: 'verified' }
+    ]
   }
-  const requests = []
-  const signals = []
-  const middleware = createInterpretMiddleware({ apiKey: 'test', fetchImpl: async (_, options) => {
-    requests.push(JSON.parse(options.body))
-    signals.push(options.signal)
-    const result = requests.length === 1 ? {...claim, resultQuote: '134 रुपये'} : claim
-    return Response.json(textOutput({ claims: [result] }))
-  } })
-  const response = await invoke(middleware, { ...input, transcript })
-  assert.equal(requests.length, 2)
-  assert.equal(signals[1], signals[0])
-  assert.deepEqual(requests[1].input, requests[0].input)
-  assert.deepEqual(requests[1].text, requests[0].text)
-  assert.match(requests[1].instructions, /previous extraction failed validation/)
-  assert.equal(response.status, 200)
-  const next = gradeTurn(createSession(), transcript, response.payload)
-  assert.equal(next.steps[0].equation, '48 + 48 + 48 = ?')
-  assert.equal(next.steps[0].statedResult, 134)
-  assert.equal(next.prompt, 'अड़तालीस तीन बार जोड़ें तो कितना होगा?')
-  assert.equal(next.ready, false)
+  const next = harness((n, body) => {
+    assert.deepEqual(JSON.parse(body.input[0].content).context, nextContext)
+    return n === 1 ? response(toolCall('recheck', ['48+48+48', '3*48'])) : response(message(fixed))
+  })
+  const out = await next.invoke({ transcript: correction, context: nextContext })
+  assert.equal(out.status, 200)
+  assert.equal(out.payload.ready, true)
+  assert.equal(out.payload.steps[0].equation, '48 + 48 + 48 = 144')
+  assert.equal(out.payload.steps[0].quote, quote)
+  assert.equal(out.payload.steps[0].correctionQuote, correction)
 })
-
-test('refusal, incomplete output, unsupported claims, and outages cannot yield a success', async () => {
-  for (const [data, expectedCalls] of [
-    [{ status: 'incomplete', output: [] }, 1],
-    [{ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'refusal', refusal: 'refused' }] }] }, 1],
-    [textOutput({ claims: [{ ...extracted.claims[0], quote: 'unspoken claim' }] }), 2],
-    [textOutput({ ...extracted, ready: true }), 2],
+test('a missing calculator check triggers one repair and cannot escape as an unchecked turn', async () => {
+  const h = harness((n, body) => {
+    if (n === 1) return response(message(wrong))
+    if (n === 2) {
+      assert.equal(body.input.at(-1).role, 'developer')
+      assert.match(body.input.at(-1).content, /Call calculate/)
+      return response(toolCall('repair', ['48+48+48']))
+    }
+    return response(message(wrong))
+  })
+  assert.equal((await h.invoke({ transcript: quote, context })).status, 200)
+  const ungrounded = harness(() =>
+    response(message({ ...baseTurn, answer: { quote: 'unspoken quote', value: 144 } }))
+  )
+  assert.equal((await ungrounded.invoke()).payload.error.code, 'invalid_interpretation')
+  assert.equal(ungrounded.requests.length, 2)
+})
+test('optional audio is generated only for the approved prompt; synthesis failure retains valid text', async () => {
+  const prompts = []
+  const h = harness(() => response(message(baseTurn)), {
+    synthesize: async (text) => {
+      prompts.push(text)
+      return 'mock-audio'
+    }
+  })
+  assert.equal((await h.invoke()).payload.audio, undefined)
+  assert.equal((await h.invoke({ ...input, wantAudio: true })).payload.audio, 'mock-audio')
+  assert.deepEqual(prompts, [baseTurn.prompt])
+  const h2 = harness(() => response(message(baseTurn)), {
+    synthesize: async () => {
+      throw new Error('unavailable')
+    }
+  })
+  assert.equal((await h2.invoke({ ...input, wantAudio: true })).payload.prompt, baseTurn.prompt)
+})
+test('server checks method input and origin before reaching the chat model', async () => {
+  const m = createInterpretMiddleware({
+    apiKey: 'unit-test',
+    fetchImpl: () => assert.fail('unexpected provider request')
+  })
+  for (const body of [
+    { ...input, audio: 'unused' },
+    { ...input, wantAudio: 'yes' },
+    { ...input, context: { ...context, history: Array(9).fill('text') } },
+    { ...input, context: { ...context, lesson: { ...lessonContext, rate: 99 } } },
+    { ...input, context: { ...context, steps: [{ id: 'x', privateData: 'unused' }] } }
+  ])
+    assert.equal((await invoke(m, body)).status, 400)
+  assert.equal((await invoke(m, input, { origin: 'https://elsewhere.example' })).status, 403)
+  assert.equal((await invoke(m, input, { 'content-length': 999999 })).status, 413)
+  assert.equal((await invoke(createInterpretMiddleware({ apiKey: '' }))).payload.error.code, 'not_configured')
+})
+test('model refusal, unknown tool, excess calls, and provider errors fail closed', async () => {
+  for (const fn of [
+    () => Response.json({ status: 'incomplete', output: [] }),
+    () => response({ type: 'message', role: 'assistant', content: [{ type: 'refusal' }] }),
+    () => response({ ...toolCall('x', ['1+1']), name: 'unknown' }),
+    () => response(...Array.from({ length: 13 }, (_, i) => toolCall(String(i), ['1+1'])))
   ]) {
-    let calls = 0
-    const response = await invoke(createInterpretMiddleware({ apiKey: 'test', fetchImpl: async () => {
-      calls++
-      return Response.json(data)
-    } }))
-    assert.equal(calls, expectedCalls)
-    assert.equal(response.status, 502)
-    assert.equal(response.payload.error.code, 'invalid_interpretation')
+    const h = harness(fn)
+    assert.equal((await h.invoke()).payload.error.code, 'invalid_interpretation')
+    assert.equal(h.requests.length, 1)
   }
-  for (const [upstream, status, code] of [[401, 503, 'provider_auth'], [429, 429, 'provider_busy'], [503, 502, 'provider_unavailable']]) {
-    const response = await invoke(createInterpretMiddleware({ apiKey: 'test', fetchImpl: async () => new Response('private provider details', {status: upstream}) }))
-    assert.equal(response.status, status)
-    assert.deepEqual(response.payload, { error: { code } })
+  for (const [status, code] of [
+    [401, 'provider_auth'],
+    [429, 'provider_busy'],
+    [503, 'provider_unavailable']
+  ]) {
+    const h = harness(() => new Response('private details', { status }))
+    assert.deepEqual((await h.invoke()).payload, { error: { code } })
   }
 })
-
-test('slow providers time out without generating a local substitute', async () => {
-  const middleware = createInterpretMiddleware({
-    apiKey: 'test', timeoutMs: 10, fetchImpl: (_, { signal }) => new Promise((resolve, reject) => {
-      signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true })
-    }),
-  })
-  const res = await invoke(middleware)
-  assert.equal(res.status, 504)
-  assert.deepEqual(res.payload, { error: { code: 'provider_timeout' } })
+test('the full tutor loop respects a shared timeout', async () => {
+  const h = harness(
+    (_n, _body, opts) =>
+      new Promise((_resolve, reject) => opts.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+    { timeoutMs: 10 }
+  )
+  const result = await h.invoke()
+  assert.equal(result.status, 504)
+  assert.equal(result.payload.error.code, 'provider_timeout')
 })

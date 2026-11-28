@@ -1,70 +1,92 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSession, respond } from '../src/reasoning.js'
+import { createSession, openingQuestion, respond } from '../src/reasoning.js'
 
-const quantity = (value, unit, source, evidence = '', ref = null) => ({ value, unit, source, evidence, ref })
-function calculation(id, quote, meaning, operation, quantities, statedResult, resultQuote, scope = 'intermediate') {
-  return { id, kind: 'calculation', quote, meaning, operation, quantities, statedResult, resultQuote, scope, target: null, ambiguity: null }
+const quote = 'दो किलो के 96 हुए'
+const subtotal = {
+  id: 's1', quote, meaning: 'दो किलो की कीमत', equation: '2 × 48 = 96',
+  statedResult: 96, expectedResult: 96, status: 'verified', correctionQuote: null, answerQuote: null,
 }
-function subtotal() {
-  return calculation('c1', 'दो किलो के 96 हुए', 'दो किलो की कीमत', 'multiply',
-    [quantity(2,'kg','spoken','दो'), quantity(48,'rate','lesson')], 96, '96')
-}
+const partial = { steps: [subtotal], answer: null, ready: false, prompt: 'एक किलो और लेने पर कितना लगेगा?', audio: 'sample' }
 
-test('a later turn sends the previous subtotal and pending question to the same interpreter as the first', async () => {
-  const start = createSession()
-  const first = await respond(start, 'दो किलो के 96 हुए', null, { extract: async (transcript, context) => {
-    assert.equal(transcript, 'दो किलो के 96 हुए')
+test('the tutor controls the actual reply and receives earlier work without any audio', async () => {
+  const first = await respond(createSession(), quote, null, { tutor: async (transcript, context) => {
+    assert.equal(transcript, quote)
     assert.deepEqual(context.steps, [])
-    return { claims: [subtotal()] }
+    assert.equal(context.lesson.question, openingQuestion)
+    return partial
   } })
+  assert.equal(first.audio, 'sample')
+  assert.equal(first.prompt, partial.prompt)
   assert.equal(first.ready, false)
-  assert.equal(first.steps[0].equation, '2 × 48 = 96')
-  const second = await respond(first, 'फिर 48 और जोड़े', null, { extract: async (transcript, context) => {
-    assert.equal(context.steps[0].statedResult, 96)
-    assert.equal(context.pending.prompt, first.prompt)
-    return { claims: [calculation('c1', transcript, 'एक किलो और', 'add',
-      [quantity(96,'money','step','',context.steps[0].id), quantity(48,'money','spoken','48')], null, null, 'final')] }
+  const words = 'फिर 48 और जोड़े'
+  const added = { ...subtotal, id: 's2', quote: words, meaning: 'एक किलो और', equation: '96 + 48 = 144', statedResult: null, expectedResult: 144 }
+  const finished = { prompt: 'तुमने तीसरे किलो के लिए अड़तालीस और जोड़े।', ready: true, steps: [subtotal, added], answer: null }
+  const next = await respond(first, words, null, { tutor: async (transcript, context) => {
+    assert.equal(transcript, words)
+    assert.deepEqual(context, { lesson: { rate: 48, kilograms: 3, currency: 'INR', item: 'mangoes', question: openingQuestion },
+      history: [quote], prompt: partial.prompt, steps: [subtotal], answer: null })
+    return finished
   } })
-  assert.equal(second.ready, true)
-  assert.deepEqual(second.steps.map(step => step.equation), ['2 × 48 = 96','96 + 48 = 144'])
+  assert.equal(next.audio, null)
+  assert.equal(next.prompt, finished.prompt)
+  assert.equal(next.ready, true)
+  assert.deepEqual(next.steps, finished.steps)
 })
 
-test('an outage or unusable model reply cannot commit a new turn', async () => {
-  const first = await respond(createSession(), 'दो किलो के 96 हुए', null, { extract: async () => ({claims: [subtotal()]}) })
+test('speech and typing submit the same text-only lesson request', async t => {
+  const input = 'answer is 96'
+  const reply = { prompt: 'तुमने छियानवे कैसे निकाले?', ready: false, steps: [], answer: { quote: input, value: 96 } }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/interpret')
+    assert.equal(options.method, 'POST')
+    const body = JSON.parse(options.body)
+    assert.deepEqual(Object.keys(body).sort(), ['context', 'transcript', 'wantAudio'])
+    assert.equal(body.transcript, input)
+    assert.equal(body.wantAudio, true)
+    return Response.json(reply)
+  })
+  for (const source of [undefined, { uncertainNumbers: [] }]) {
+    const next = await respond(createSession(), input, source, { wantAudio: true })
+    assert.deepEqual(next.steps, [])
+    assert.equal(next.ready, false)
+    assert.equal(next.prompt, reply.prompt)
+    assert.equal(next.answer.value, 96)
+  }
+})
+
+test('unavailable or malformed feedback leaves the last successful turn intact for retry', async () => {
+  const first = await respond(createSession(), quote, null, { tutor: async () => partial })
   const before = structuredClone(first)
-  for (const extract of [
-    async () => { throw new Error('provider unavailable') },
-    async () => ({ claims: [] }),
-    async () => ({ claims: [subtotal()] }),
+  for (const tutor of [
+    async () => { throw new Error('unavailable') },
+    async () => ({ ...partial, prompt: '' }),
+    async () => ({ ...partial, steps: [{ quote: 'missing fields' }] }),
+    async () => ({ ...partial, ready: 'yes' }),
   ]) {
-    await assert.rejects(respond(first, 'फिर 48 और जोड़े', null, {extract}))
+    await assert.rejects(respond(first, 'फिर 48 और जोड़े', null, { tutor }))
     assert.deepEqual(first, before)
   }
 })
 
-test('speech confirmation retains the original words and waits for a clear number before interpretation', async () => {
-  const original = 'पचास के हिसाब से 150, फिर दो कम'
+test('confirmation keeps the original misheard phrase and the child’s repair', async () => {
+  const original = '150 में से दो कम'
   const start = original.indexOf('दो')
-  const extract = async () => assert.fail('Unconfirmed recognition should not be graded')
-  const waiting = await respond(createSession(), original, { uncertainNumbers: [{start, end: start + 2}] }, {extract})
+  const tutor = async () => assert.fail('Unconfirmed recognition reached the tutor')
+  const waiting = await respond(createSession(), original, { uncertainNumbers: [{start, end: start + 2}] }, {tutor})
   assert.equal(waiting.ready, false)
   assert.match(waiting.prompt, /“दो”/)
-  const again = await respond(waiting, 'शायद चार या पाँच', {}, {extract})
+  const again = await respond(waiting, 'चार या पाँच', {}, { tutor })
   assert.equal(again.prompt, waiting.prompt)
-  const fixed = await respond(again, 'नहीं, मैंने छह कहा था', {}, {extract: async (text, context) => {
-    assert.equal(text, 'पचास के हिसाब से 150, फिर छह कम')
+  const repair = 'नहीं, मैंने छह कहा था'
+  const fixed = await respond(again, repair, {}, { tutor: async (text, context) => {
+    assert.equal(text, '150 में से छह कम')
     assert.equal(context.steps.length, 0)
-    return {claims: [
-      calculation('c1','पचास के हिसाब से 150','पचास के भाव से खर्च','multiply',
-        [quantity(3,'kg','lesson'), quantity(50,'rate','spoken','पचास')],150,'150'),
-      calculation('c2','फिर छह कम','छह रुपये घटाए','subtract',
-        [quantity(150,'money','step','','c1'),quantity(6,'money','spoken','छह')],null,null,'final')
-    ]}
-  }})
-  assert.deepEqual(fixed.steps.map(s => s.equation), ['3 × 50 = 150','150 − 6 = 144'])
-  assert.equal(fixed.steps[1].quote, 'फिर दो कम')
-  assert.equal(fixed.steps[1].correctionQuote, 'नहीं, मैंने छह कहा था')
-  assert.deepEqual(fixed.history, [original, 'शायद चार या पाँच', 'नहीं, मैंने छह कहा था'])
-  assert.equal(fixed.prompt, 'ये छह कहाँ से आए?')
+    const step = { ...subtotal, quote: 'छह कम', meaning: 'छह घटाए', equation: '150 − 6 = 144', statedResult: null, expectedResult: 144 }
+    return { ...partial, steps: [step], prompt: 'छह रुपये क्यों घटाए?' }
+  } })
+  assert.equal(fixed.prompt, 'छह रुपये क्यों घटाए?')
+  assert.equal(fixed.steps[0].quote, 'दो कम')
+  assert.equal(fixed.steps[0].correctionQuote, repair)
+  assert.deepEqual(fixed.history, [original, 'चार या पाँच', repair])
 })

@@ -22,7 +22,7 @@ function Header({ sound, toggleSound }) {
     <div className="settings">
       <span className="language"><Languages size={18} aria-hidden="true" /> हिंदी / <span lang="en">Hinglish</span></span>
       <button className="sound-toggle" aria-pressed={sound} onClick={toggleSound}>
-        <Speaker size={18} aria-hidden="true" /><span>आवाज़ {sound ? 'चालू' : 'बंद'}</span>
+        <Speaker size={18} aria-hidden="true" /><span>AI की आवाज़ {sound ? 'चालू' : 'बंद'}</span>
       </button>
     </div>
   </div></header>;
@@ -89,7 +89,8 @@ function Steps({ session }) {
           {step.answerQuote && <p className="step-note">तुमने जवाब दिया · <q>{step.answerQuote}</q></p>}
           {step.correctionQuote && <p className="step-note">सुधार · <q>{step.correctionQuote}</q></p>}
           {step.status === 'error' && step.statedResult != null && <p className="step-note needs-check">तुम्हारा जवाब · {step.statedResult}</p>}
-          {step.status === 'unclear' && <p className="step-note needs-check">संख्या फिर सुनें</p>}
+          {step.status === 'unclear' && <p className="step-note needs-check">इस कदम के बारे में थोड़ा और बताओ।</p>}
+          {step.status === 'retracted' && <p className="step-note">तुमने यह कदम बदल दिया।</p>}
         </div>
         <b>{step.equation}</b>
       </li>)}</ol>
@@ -127,7 +128,10 @@ function App() {
 
   function say(text, force = false) {
     setSpeechError('')
-    if (!mutedRef.current || force) voice.current?.speak(text)
+    if (mutedRef.current && !force) return
+    const current = latest.current
+    const matchesTurn = current.prompt === text
+    voice.current?.speak(text, matchesTurn ? current.audio : null, matchesTurn && Boolean(current.hearing))
   }
 
   async function submit(text, details) {
@@ -141,7 +145,7 @@ function App() {
     setInterim('')
     setMicError('')
     try {
-      const next = await respond(latest.current, text.trim(), details, { signal: controller.signal })
+      const next = await respond(latest.current, text.trim(), details, { signal: controller.signal, wantAudio: true })
       if (controller.signal.aborted) return
       latest.current = next
       setSession(next)

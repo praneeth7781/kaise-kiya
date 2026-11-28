@@ -2,13 +2,10 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import test from 'node:test'
-import { lessonContext } from '../src/claimSchema.js'
+import { lessonContext, openingQuestion } from '../src/lesson.js'
 
-const input = { transcript: 'नब्बे रुपये', context: { lesson: lessonContext, steps: [], pending: null, answer: null } }
-const claims = { claims: [{
-  id: 'c1', kind: 'answer', quote: input.transcript, meaning: 'बच्चे ने 90 रुपये बताए।',
-  operation: null, quantities: [], statedResult: 90, resultQuote: 'नब्बे', scope: 'final', target: null, ambiguity: null,
-}] }
+const input = { transcript: 'नब्बे रुपये', context: { lesson: lessonContext, steps: [], prompt: openingQuestion, history: [], answer: null } }
+const turn = { prompt: 'कैसे किया?', ready: false, steps: [], answer: { quote: input.transcript, value: 90 } }
 const host = 'maths.example'
 
 async function invoke(handler, { method = 'POST', url = '/api/interpret', headers = {}, readBody = () => input, stream } = {}) {
@@ -38,7 +35,7 @@ test('Vercel Node entry point preserves routing, JSON limits and interpreter res
   process.env.OPENAI_MODEL = 'local-model'
   const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({
     status: 'completed', output: [{ type: 'message', role: 'assistant',
-      content: [{ type: 'output_text', text: JSON.stringify(claims) }] }],
+      content: [{ type: 'output_text', text: JSON.stringify({ ...turn, finalStepId: null, targetExpression: null, answerRevisionQuote: null }) }] }],
   }))
   const { default: handler } = await import('../api/interpret.js')
 
@@ -46,7 +43,7 @@ test('Vercel Node entry point preserves routing, JSON limits and interpreter res
   const success = await invoke(handler, { url: '/api/interpret?turn=1', readBody: () => { reads++; return input } })
   assert.equal(reads, 1)
   assert.equal(success.status, 200)
-  assert.deepEqual(success.payload, claims)
+  assert.deepEqual(success.payload, turn)
   assert.equal(success.headers['cache-control'], 'no-store')
   assert.equal(success.headers['x-content-type-options'], 'nosniff')
   assert.match(success.headers['content-type'], /application\/json/)

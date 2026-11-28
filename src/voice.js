@@ -174,22 +174,23 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  function speak(text) {
+  function speak(text, recording = null, hearing = false) {
     if (!text) return
     if (session) cancelListening()
     cancelSpeech()
     const spoken = text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस')
-    const clip = findPromptClip(spoken)
+    const clip = findPromptClip(spoken, hearing)
+    const clipUrl = clip && (import.meta.env?.BASE_URL || '/') + 'audio/' + clip + '.mp3'
     const voices = synthesis?.getVoices() || []
     const hindi = voices.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || voices.find(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
     const canSpeak = hindi && browser.SpeechSynthesisUtterance
     const canPlay = clip && browser.Audio
     const reportFailure = () => callbacks.onSpeechError?.(noAudio)
 
-    function playClip(onFailure) {
+    function playClip(url, onFailure) {
       let player
       try {
-        player = new browser.Audio((import.meta.env?.BASE_URL || '/') + 'audio/' + clip + '.mp3')
+        player = new browser.Audio(url)
       } catch { return onFailure() }
       audio = player
       player.onplaying = () => { if (audio === player) callbacks.onSpeaking?.(true) }
@@ -237,12 +238,20 @@ export function createVoice(callbacks = {}, browser = window) {
       try { synthesis.speak(next) } catch { next.onerror() }
     }
 
-    if (canPlay && (Object.hasOwn(promptClips, spoken) || !canSpeak)) {
-      playClip(canSpeak ? () => speakText(reportFailure) : reportFailure)
-    } else if (canSpeak) {
-      speakText(canPlay ? () => playClip(reportFailure) : reportFailure)
+    function playOnDevice() {
+      if (canPlay && (Object.hasOwn(promptClips, spoken) || !canSpeak)) {
+        playClip(clipUrl, canSpeak ? () => speakText(reportFailure) : reportFailure)
+      } else if (canSpeak) {
+        speakText(canPlay ? () => playClip(clipUrl, reportFailure) : reportFailure)
+      } else {
+        reportFailure()
+      }
+    }
+
+    if (typeof recording === 'string' && recording && browser.Audio) {
+      playClip('data:audio/mpeg;base64,' + recording, playOnDevice)
     } else {
-      reportFailure()
+      playOnDevice()
     }
   }
 

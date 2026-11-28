@@ -46,10 +46,7 @@ export const promptClips = {
   'माइक रुक गया। फिर से माइक दबाकर बोलें।': 'mic-interrupted',
 }
 
-export function findPromptClip(text) {
-  if (text.startsWith('तुमने कहा “') && text.endsWith('तीन किलो के 144 रुपये हुए!')) return 'method-complete'
-  if (text.startsWith('तुमने कहा “')) return 'first-step'
-  if (text.startsWith('एक संख्या साफ़ नहीं सुनाई दी। “')) return 'unclear-number'
-  if (text.endsWith('” वाले कदम में किस संख्या की बात कर रहे हो?')) return 'clarify-step-number'
-  return promptClips[text]
+export function findPromptClip(text, hearing = false) {
+  if (Object.hasOwn(promptClips, text)) return promptClips[text]
+  if (hearing && text.startsWith('एक संख्या साफ़ नहीं सुनाई दी। “')) return 'unclear-number'
 }

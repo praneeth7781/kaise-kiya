@@ -1,19 +1,41 @@
-import { createSession, gradeTurn, lessonContext, openingQuestion } from './claims.js'
+import { isAnswer, isStep, lessonContext, openingQuestion } from './lesson.js'
 import { readNumbers } from './numbers.js'
 
-export { createSession, openingQuestion }
+export { openingQuestion }
 
 export const unavailablePrompt = 'अभी तुम्हारी बात जाँच नहीं पाए। फिर कोशिश करो।'
 
-async function interpret(transcript, context, signal) {
+export function createSession() {
+  return { prompt: openingQuestion, ready: false, steps: [], answer: null, history: [], lastUtterance: '', audio: null }
+}
+
+function contextFor(session) {
+  const history = session.history.slice(-8)
+  while (history.join('').length > 10000) history.shift()
+  return { lesson: lessonContext, history, steps: session.steps, answer: session.answer, prompt: session.prompt }
+}
+
+async function interpret(transcript, context, signal, wantAudio) {
   const response = await fetch('/api/interpret', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcript, context }),
+    body: JSON.stringify({ transcript, context, wantAudio }),
     signal,
   })
   if (!response.ok) throw new Error('Interpretation unavailable')
   return response.json()
+}
+
+function applyReply(state, transcript, reply) {
+  if (typeof reply?.prompt !== 'string' || !reply.prompt.trim() || typeof reply.ready !== 'boolean' ||
+      !Array.isArray(reply.steps) || reply.steps.length > 32 || !reply.steps.every(isStep) || !isAnswer(reply.answer)) {
+    throw new Error('Incomplete tutor reply')
+  }
+  return {
+    prompt: reply.prompt, audio: typeof reply.audio === 'string' ? reply.audio : null,
+    steps: reply.steps, answer: reply.answer, ready: reply.ready,
+    lastUtterance: transcript, history: [...state.history, transcript],
+  }
 }
 
 function hearingPrompt(hearing) {
@@ -29,6 +51,7 @@ function waitForNumber(session, transcript, hearing) {
     history: [...session.history, transcript],
     lastUtterance: transcript,
     ready: false,
+    audio: null,
     prompt: hearingPrompt(hearing),
   }
 }
@@ -67,7 +90,7 @@ function attachCorrections(step, text, edits) {
 }
 
 // Both the microphone and the typed form commit a turn only after interpretation and validation succeed.
-export async function respond(session, input, details, { signal, extract = interpret } = {}) {
+export async function respond(session, input, details, { signal, wantAudio = false, tutor = interpret } = {}) {
   const transcript = input.trim()
   if (!transcript) return session
 
@@ -85,23 +108,18 @@ export async function respond(session, input, details, { signal, extract = inter
       return waitForNumber(session, transcript, { ...hearing, repairs })
     }
     const { text, edits } = confirmedTranscript(hearing, repairs)
-    const claims = await extract(text, lessonContext(hearing.base), signal)
-    const next = gradeTurn(hearing.base, text, claims)
-    const previousIds = new Set(hearing.base.steps.map(step => step.id))
-    const steps = next.steps.map(step => previousIds.has(step.id) ? step : attachCorrections(step, text, edits))
-    const notes = new Map(steps.filter((step, i) => step !== next.steps[i]).map(step => [step.id, step]))
+    const reply = await tutor(text, contextFor(hearing.base), signal, wantAudio)
+    const next = applyReply(hearing.base, text, reply)
+    const priorQuotes = new Map(hearing.base.steps.map(step => [step.id, step.quote]))
+    const steps = next.steps.map(step => priorQuotes.get(step.id) === step.quote ? step : attachCorrections(step, text, edits))
     return {
       ...next,
       steps,
-      claims: next.claims.map(claim => {
-        const note = notes.get(claim.id)
-        return note ? { ...claim, originalQuote: note.quote, correctionQuote: note.correctionQuote } : claim
-      }),
       history: [...session.history, transcript],
       lastUtterance: transcript,
     }
   }
 
-  const claims = await extract(transcript, lessonContext(session), signal)
-  return gradeTurn(session, transcript, claims)
+  const reply = await tutor(transcript, contextFor(session), signal, wantAudio)
+  return applyReply(session, transcript, reply)
 }

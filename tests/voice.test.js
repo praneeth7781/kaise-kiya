@@ -172,7 +172,10 @@ test('a failed recording can use Hindi synthesis once; dynamic text preserves th
   absent.voice.speak('कैसे किया? पहले क्या सोचा?')
   assert.equal(players.at(-1).src, '/audio/explain.mp3')
   absent.voice.speak('तुमने कहा “I doubled the first amount”। तीन किलो के 144 रुपये हुए!')
-  assert.equal(players.at(-1).src, '/audio/method-complete.mp3')
+  assert.equal(absent.speechErrors.length, 1)
+  assert.equal(players.length, 1)
+  absent.voice.speak('एक संख्या साफ़ नहीं सुनाई दी। “दो” की जगह कौन सी संख्या कही थी?', null, true)
+  assert.equal(players.at(-1).src, '/audio/unclear-number.mp3')
   absent.voice.start()
   assert.equal(players.at(-1).paused, true)
   absent.voice.destroy()
@@ -191,7 +194,8 @@ test('a failed recording can use Hindi synthesis once; dynamic text preserves th
   failed.voice.speak(dynamic)
   assert.equal(failed.spoken.at(-1).text, dynamic)
   failed.spoken.at(-1).onerror()
-  assert.equal(players.at(-1).src, '/audio/method-complete.mp3')
+  assert.equal(failed.speechErrors.length, 2)
+  assert.equal(players.at(-1), original)
   failed.voice.destroy()
   const english = harness({ speechSynthesis: {getVoices: () => [{lang:'en-US'}], speak: () => assert.fail('wrong language')} })
   english.voice.speak('इस कदम में 4 और 8 कहाँ से आए?')
@@ -201,4 +205,32 @@ test('a failed recording can use Hindi synthesis once; dynamic text preserves th
     const file = new URL('../public/audio/' + name + '.mp3', import.meta.url)
     assert.ok((await stat(file)).size > 1000, name)
   }
+})
+
+test('generated Hindi audio wins over a device voice, replays, and cancels on the next mic tap', () => {
+  const players = []
+  class Audio {
+    constructor(src) { this.src = src; players.push(this) }
+    async play() { this.onplaying() }
+    pause() { this.paused = true }
+  }
+  const {voice, spoken, speechErrors} = harness({Audio})
+  const text = 'तुमने दो किलो के बाद एक और किलो कैसे गिना?'
+  const mp3 = 'SUQzBAAAAAA='
+  voice.speak(text, mp3)
+  voice.speak(text, mp3)
+  assert.deepEqual(players.map(p => p.src), Array(2).fill('data:audio/mpeg;base64,' + mp3))
+  assert.equal(players[0].paused, true)
+  players[0].onerror()
+  assert.equal(spoken.length, 0)
+  players[1].onerror()
+  assert.equal(spoken[0].text, text)
+  assert.equal(spoken[0].lang, 'hi-IN')
+  voice.speak(text, mp3)
+  voice.start()
+  assert.equal(players[2].paused, true)
+  players[2].onerror()
+  assert.equal(spoken.length, 1)
+  assert.deepEqual(speechErrors, [])
+  voice.destroy()
 })
