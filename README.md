@@ -1,0 +1,44 @@
+# Kaise Kiya? · कैसे किया?
+
+<img src="public/mango-crate.webp" alt="A crate of mangoes from the lesson" width="150" align="right">
+
+A child explains in Hindi or Hinglish how much three kilos of mangoes cost at ₹48 per kilo. Kaise Kiya? turns their words into equations, helps them check each step, and gives them `4 × 39` to solve in their notebook.
+
+## Run locally
+
+Use Node.js 22.12 or newer.
+
+```sh
+npm ci
+cp -n .env.example .env.local
+```
+
+Set `OPENAI_API_KEY` in `.env.local`. The example selects `gpt-6-luna`. If needed, set `OPENAI_MODEL` to another model your project can use with structured outputs. The server sends the transcript and lesson context to OpenAI and keeps the key server-side.
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5184 --strictPort
+```
+
+Tap **शुरू करें** to hear the question, then tap the mic to start and stop speaking. **लिखकर बताएँ** lets you type. [Open the local app](http://127.0.0.1:5184/)
+
+## Use Android Chrome
+
+With USB debugging enabled and the computer authorized, forward the app’s port over USB.
+
+```sh
+adb reverse tcp:5184 tcp:5184
+```
+
+Open the lesson in Android Chrome and allow microphone access. Hosted deployments need HTTPS for the mic. [Open on the phone](http://localhost:5184/)
+
+## Test and run in production
+
+```sh
+npm test
+npm run build
+npm start
+```
+
+`npm start` serves the app and its API at `127.0.0.1:5184`. Set `HOST` and `PORT` to change the address.
+
+Bundled Hindi audio prompts use the `hf_alpha` voice from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M).
