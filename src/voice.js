@@ -1,5 +1,5 @@
 import { readNumbers } from './numbers.js'
-import { findPromptClip } from './promptClips.js'
+import { findPromptClip, promptClips } from './promptClips.js'
 
 const micErrors = {
   'not-allowed': 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
@@ -180,9 +180,17 @@ export function createVoice(callbacks = {}, browser = window) {
     cancelSpeech()
     const spoken = text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस')
     const clip = findPromptClip(spoken)
-    function playClip() {
-      if (!clip || !browser.Audio) return callbacks.onSpeechError?.(noAudio)
-      const player = new browser.Audio((import.meta.env?.BASE_URL || '/') + 'audio/' + clip + '.mp3')
+    const voices = synthesis?.getVoices() || []
+    const hindi = voices.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || voices.find(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
+    const canSpeak = hindi && browser.SpeechSynthesisUtterance
+    const canPlay = clip && browser.Audio
+    const reportFailure = () => callbacks.onSpeechError?.(noAudio)
+
+    function playClip(onFailure) {
+      let player
+      try {
+        player = new browser.Audio((import.meta.env?.BASE_URL || '/') + 'audio/' + clip + '.mp3')
+      } catch { return onFailure() }
       audio = player
       player.onplaying = () => { if (audio === player) callbacks.onSpeaking?.(true) }
       player.onended = () => {
@@ -193,41 +201,49 @@ export function createVoice(callbacks = {}, browser = window) {
       player.onerror = () => {
         if (audio !== player) return
         player.onended()
-        callbacks.onSpeechError?.(noAudio)
+        onFailure()
       }
-      player.play().catch(player.onerror)
+      try { player.play().catch(player.onerror) } catch { player.onerror() }
     }
-    const voices = synthesis?.getVoices() || []
-    const hindi = voices.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || voices.find(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
-    if (!synthesis || !browser.SpeechSynthesisUtterance || (!hindi && clip && browser.Audio)) return playClip()
-    const next = new browser.SpeechSynthesisUtterance(spoken)
-    next.lang = 'hi-IN'
-    next.rate = 0.92
-    if (hindi) next.voice = hindi
-    utterance = next
-    next.onstart = () => {
-      if (utterance !== next) return
-      clearTimeout(speechDeadline)
-      callbacks.onSpeaking?.(true)
+
+    function speakText(onFailure) {
+      const next = new browser.SpeechSynthesisUtterance(spoken)
+      next.lang = 'hi-IN'
+      next.rate = 0.92
+      next.voice = hindi
+      utterance = next
+      next.onstart = () => {
+        if (utterance !== next) return
+        clearTimeout(speechDeadline)
+        callbacks.onSpeaking?.(true)
+      }
+      next.onend = () => {
+        if (utterance !== next) return
+        clearTimeout(speechDeadline)
+        utterance = null
+        callbacks.onSpeaking?.(false)
+      }
+      next.onerror = () => {
+        if (utterance !== next) return
+        next.onend()
+        onFailure()
+      }
+      speechDeadline = setTimeout(() => {
+        if (utterance !== next) return
+        next.onend()
+        synthesis.cancel()
+        onFailure()
+      }, 2200)
+      try { synthesis.speak(next) } catch { next.onerror() }
     }
-    next.onend = () => {
-      if (utterance !== next) return
-      clearTimeout(speechDeadline)
-      utterance = null
-      callbacks.onSpeaking?.(false)
+
+    if (canPlay && (Object.hasOwn(promptClips, spoken) || !canSpeak)) {
+      playClip(canSpeak ? () => speakText(reportFailure) : reportFailure)
+    } else if (canSpeak) {
+      speakText(canPlay ? () => playClip(reportFailure) : reportFailure)
+    } else {
+      reportFailure()
     }
-    next.onerror = () => {
-      if (utterance !== next) return
-      next.onend()
-      playClip()
-    }
-    if (clip && browser.Audio) speechDeadline = setTimeout(() => {
-      if (utterance !== next) return
-      next.onend()
-      synthesis.cancel()
-      playClip()
-    }, 2200)
-    try { synthesis.speak(next) } catch { next.onerror() }
   }
 
   function onHidden() {

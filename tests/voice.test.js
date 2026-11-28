@@ -7,6 +7,7 @@ import { promptClips } from '../src/promptClips.js'
 
 function harness(overrides = {}) {
   const mics = [], submissions = [], errors = [], listening = [], spoken = [], previews = []
+  const speechErrors = []
   const hindi = { lang: 'hi-IN' }
   class Recognition {
     constructor() { mics.push(this) }
@@ -20,13 +21,14 @@ function harness(overrides = {}) {
     onInterim: text => previews.push(text),
     onTranscript: (text, details) => submissions.push({ text, ...details }),
     onError: (message, partial) => errors.push({ message, partial }),
+    onSpeechError: message => speechErrors.push(message),
   }, {
     webkitSpeechRecognition: Recognition,
     SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
     speechSynthesis: { getVoices: () => [hindi], speak: u => spoken.push(u), cancel() {} },
     ...overrides,
   })
-  return { voice, mics, submissions, errors, listening, spoken, previews }
+  return { voice, mics, submissions, errors, listening, spoken, previews, speechErrors }
 }
 
 const match = (transcript, confidence = 0.9) => ({ transcript, confidence })
@@ -140,7 +142,26 @@ test('missing recognition provides a fallback while Hindi replay still works', (
   voice.destroy()
 })
 
-test('fixed Hindi prompts play bundled audio when synthesis is absent or fails', async () => {
+test('the answer-only reply and replay use the Hindi recording even with a Hindi device voice', () => {
+  const players = []
+  class Audio {
+    constructor(src) { this.src = src; players.push(this) }
+    async play() { this.onplaying() }
+    pause() { this.paused = true }
+  }
+  const {voice, spoken, speechErrors} = harness({ Audio })
+  voice.speak('कैसे किया?')
+  voice.speak('कैसे किया?')
+  assert.deepEqual(players.map(player => player.src), ['/audio/how.mp3', '/audio/how.mp3'])
+  assert.equal(players[0].paused, true)
+  players[0].onerror()
+  assert.equal(spoken.length, 0)
+  players[1].onended()
+  assert.deepEqual(speechErrors, [])
+  voice.destroy()
+})
+
+test('a failed recording can use Hindi synthesis once; dynamic text preserves the child’s words', async () => {
   const players = []
   class Audio {
     constructor(src) { this.src = src; players.push(this) }
@@ -156,11 +177,26 @@ test('fixed Hindi prompts play bundled audio when synthesis is absent or fails',
   assert.equal(players.at(-1).paused, true)
   absent.voice.destroy()
   const failed = harness({ Audio })
-  failed.voice.speak('छियानवे में अड़तालीस जोड़ें तो कितना होगा?')
-  assert.equal(failed.spoken.length, 1)
-  failed.spoken[0].onerror()
+  const prompt = 'छियानवे में अड़तालीस जोड़ें तो कितना होगा?'
+  failed.voice.speak(prompt)
   assert.equal(players.at(-1).src, '/audio/retry-add.mp3')
+  const original = players.at(-1)
+  original.onerror()
+  original.onerror()
+  assert.deepEqual(failed.spoken.map(u => u.text), [prompt])
+  failed.spoken[0].onerror()
+  assert.equal(failed.speechErrors.length, 1)
+  assert.equal(players.at(-1), original)
+  const dynamic = 'तुमने कहा “phir 48 jode”। तीन किलो के 144 रुपये हुए!'
+  failed.voice.speak(dynamic)
+  assert.equal(failed.spoken.at(-1).text, dynamic)
+  failed.spoken.at(-1).onerror()
+  assert.equal(players.at(-1).src, '/audio/method-complete.mp3')
   failed.voice.destroy()
+  const english = harness({ speechSynthesis: {getVoices: () => [{lang:'en-US'}], speak: () => assert.fail('wrong language')} })
+  english.voice.speak('इस कदम में 4 और 8 कहाँ से आए?')
+  assert.equal(english.speechErrors.length, 1)
+  english.voice.destroy()
   for (const name of Object.values(promptClips)) {
     const file = new URL('../public/audio/' + name + '.mp3', import.meta.url)
     assert.ok((await stat(file)).size > 1000, name)
