@@ -93,8 +93,8 @@ test('the server rejects ungrounded words, changed spoken digits, and model mist
   const proofs = new Map()
   runCalculator(JSON.stringify({ expressions: ['(40+8)*3', '48*3'] }), proofs)
   const submit = (row) => checkedTurn({ ...successful, steps: [row] }, { transcript: child, context }, proofs)
-  assert.throws(() => submit({ ...successful.steps[0], quote: 'नहीं कहा' }), /contiguous quotations/)
-  assert.throws(() => submit({ ...successful.steps[0], correctionQuote: 'अब ठीक किया' }), /contiguous quotations/)
+  assert.throws(() => submit({ ...successful.steps[0], quote: 'नहीं कहा' }), /steps\[0\]\.quote changed/)
+  assert.throws(() => submit({ ...successful.steps[0], correctionQuote: 'अब ठीक किया' }), /steps\[0\]\.correctionQuote changed/)
   assert.throws(() => submit({ ...successful.steps[0], statedResult: 150 }), /explicitly stated/)
   assert.throws(
     () => submit({ ...successful.steps[0], statedResult: 40, statedResultQuote: '40' }),

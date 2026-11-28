@@ -107,6 +107,7 @@ function checkCompletion(result, steps, checks, ids) {
       'A completed method needs a calculator-verified total for this purchase and no unresolved error.'
     )
   } else {
+    requireTurn(/[?？]$/u.test(result.prompt.trim()), 'End with a short question about the first unresolved step. Ask the child to check the relevant operation or explain what is missing.')
     requireTurn(result.targetExpression === null, 'Leave targetExpression null until ready.')
     requireTurn(
       result.finalStepId === null || ids.has(result.finalStepId),
@@ -125,16 +126,15 @@ export function checkedTurn(result, { transcript, context }, checks) {
   )
   const grounded = groundedQuotes(transcript, context)
   const ids = new Set()
-  const steps = result.steps.map((row) => {
+  const steps = result.steps.map((row, index) => {
     requireTurn(short(row.id, 64) && !ids.has(row.id), 'Each step needs one unique stable ID.')
     ids.add(row.id)
     requireTurn(short(row.meaning, 500), 'Keep the meaning of the step short and specific.')
-    requireTurn(
-      grounded(row.quote) &&
-        (row.correctionQuote === null || grounded(row.correctionQuote)) &&
-        (row.answerQuote === null || grounded(row.answerQuote)),
-      'Use exact contiguous quotations from the child.'
-    )
+    for (const field of ['quote', 'correctionQuote', 'answerQuote']) {
+      if (field !== 'quote' && row[field] === null) continue
+      requireTurn(grounded(row[field]),
+        `steps[${index}].${field} changed the child's words. Copy one continuous passage directly from the original turn, keeping every vowel, spelling and punctuation mark. A longer exact clause is fine.`)
+    }
     const previous = context.steps.find((s) => s.id === row.id)
     if (previous) {
       requireTurn(row.quote === previous.quote, 'Keep the original quote under its existing step ID.')

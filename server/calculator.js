@@ -54,7 +54,7 @@ export const calculatorTool = {
   type: 'function',
   name: 'calculate',
   description:
-    'Calculate the left sides of notebook equations. Batch every independent expression, including previously shown rows, in one call. Use digits, +, -, *, / and parentheses. Use ? only for a genuinely unknown operand. Never include an equals sign or a child’s stated answer as a substitute for the operation.',
+    'Calculate the left sides of notebook equations. Batch every independent expression, including previously shown rows, in one call. Use digits, +, -, *, / and parentheses. Use ? for an unknown starting amount. For example, taking 7 off four times from an unspecified balance is ? - 7 - 7 - 7 - 7. Never use the first deducted amount as the starting balance. Never include an equals sign or a child’s stated answer as a substitute for the operation.',
   strict: true,
   parameters: {
     type: 'object',

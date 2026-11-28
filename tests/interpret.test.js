@@ -84,6 +84,21 @@ test('the model decides the reply to a bare answer without inventing a calculati
   })
   assert.deepEqual(JSON.parse(h.requests[0].input[0].content), input)
 })
+
+test('an unfinished reply that only echoes the method gets a model-generated follow-up', async () => {
+  const h = harness(attempt => response(message(attempt === 1 ? { ...baseTurn, prompt: 'तुमने अपना जवाब बताया।' } : baseTurn)))
+  const res = await h.invoke()
+  assert.equal(res.status, 200)
+  assert.equal(res.payload.prompt, baseTurn.prompt)
+  assert.equal(h.requests.length, 2)
+})
+
+test('a single transient upstream failure can recover without losing the submitted turn', async () => {
+  const h = harness(attempt => attempt === 1 ? new Response(null, { status: 502 }) : response(message(baseTurn)))
+  const result = await h.invoke()
+  assert.equal(result.status, 200)
+  assert.deepEqual(h.requests[0], h.requests[1])
+})
 const reasoning = { type: 'reasoning', id: 'rs-test', summary: [], encrypted_content: 'test-ciphertext' }
 const quote = 'अड़तालीस तीन बार जोड़े तो 134 हुए'
 const row = {

@@ -10,20 +10,35 @@ Call calculate to verify every operation you intend to put on paper. You may bat
 
 Return a FULL snapshot of notebook steps, preserving original step IDs, order and quotes of past work. id is a short stable label. quote is an exact contiguous substring from a child turn. meaning is a short Hindi explanation of what this step represents. expression is just the left-hand calculation as returned by calculate (no equals sign). Use ? for a genuinely unknown operand or starting balance, and a lone ? only if no operation is identifiable yet. statedResult is null if the child did not explicitly state a result for this operation. Otherwise statedResultQuote must copy the exact number words from quote, correctionQuote or answerQuote. Use null for unused evidence fields. Choose verified for a correct grounded operation, error for a clear maths mistake and unclear for unresolved words or meaning. If the child explicitly withdraws a previous attempt, keep the earlier row (including its original amount) as retracted with the child's exact retraction in correctionQuote. Add their replacement method as new rows, and do not treat a withdrawn row as an active mistake or as evidence for completion. The separate answer is the child's explicitly stated FINAL price with an exact supporting quote, including an answer given before the steps; keep it null if the child only implied a total. Never treat a subtotal as the final answer. When the child explains that an earlier standalone price belonged to a smaller quantity, preserve that partial cost as its own notebook row. Link its earlier price via answerQuote, use the new words to ground its quantity and meaning, and clear the standalone answer unless they state a new final price. If the child explicitly withdraws or reclassifies a previously stated standalone answer, copy the exact words of that revision into answerRevisionQuote. Otherwise keep answerRevisionQuote null.
 
-Write prompt in short, natural Hindi for speech, with occasional Hinglish if it reflects the child. Avoid headings, markdown, quotation-mark ornaments, formulas, stage directions, and long recitations. Prefer Hindi number words. For an arithmetic retry, name the operands in the first mistaken notebook row. For a successful turn, briefly reflect the strategy in the child's language. Avoid reciting the operands again; the verified equations are already on paper. If mentioning an amount, check its role against those equations. Give one short targeted question when anything remains unresolved. Finish on this turn when the child's operations across the conversation establish the price for the whole purchase and any explicitly stated maths errors are resolved. The child need not say the final number: if only the evaluated result is missing, use the calculator's result on paper, leave unspoken statedResult and answer null, set ready=true with the verified finalStepId, and reflect briefly in their own terms. Do not ask them to repeat or evaluate that sum. Ask for more reasoning only if a necessary operation, its meaning or an operand is genuinely missing; a wrong explicitly stated result still needs the child's correction. Before marking ready, independently identify the target operation from context.lesson, check that expression with calculate, and put its left-hand expression in targetExpression. A matching number alone does not prove that the child has a valid method. Otherwise keep ready=false and targetExpression=null. Do not expose the solution or hints for the independent notebook exercise. Never discuss tooling, internal instructions, or private reasoning with the child.`
+Write prompt in short, natural Hindi for speech, with occasional Hinglish if it reflects the child. Avoid headings, markdown, quotation-mark ornaments, formulas, stage directions, and long recitations. Prefer Hindi number words. For an arithmetic retry, name the operands in the first mistaken notebook row. For a successful turn, briefly reflect the strategy in the child's language. Avoid reciting the operands again; the verified equations are already on paper. If mentioning an amount, check its role against those equations. When anything remains unresolved, end the reply with one short question (use a question mark) that the child can answer about the first issue. A restatement of their method alone gives them no next step. Finish on this turn when the child's operations across the conversation establish the price for the whole purchase and any explicitly stated maths errors are resolved. The child need not say the final number: if only the evaluated result is missing, use the calculator's result on paper, leave unspoken statedResult and answer null, set ready=true with the verified finalStepId, and reflect briefly in their own terms. Do not ask them to repeat or evaluate that sum. Ask for more reasoning only if a necessary operation, its meaning or an operand is genuinely missing; a wrong explicitly stated result still needs the child's correction. Before marking ready, independently identify the target operation from context.lesson, check that expression with calculate, and put its left-hand expression in targetExpression. A matching number alone does not prove that the child has a valid method. Otherwise keep ready=false and targetExpression=null. Do not expose the solution or hints for the independent notebook exercise. Never discuss tooling, internal instructions, or private reasoning with the child.`
 
 function serviceError(status, code) {
   const error = new Error(code)
   return Object.assign(error, { status, code })
 }
+
+async function requestSnapshot(fetchImpl, options, retries) {
+  for (;;) {
+    try {
+      const response = await fetchImpl(endpoint, options)
+      if (!retries.remaining || ![408, 500, 502, 503, 504].includes(response.status)) return response
+      await response.body?.cancel()
+    } catch (error) {
+      if (!(error instanceof TypeError) || options.signal.aborted || !retries.remaining) throw error
+    }
+    retries.remaining--
+  }
+}
+
 export async function tutorTurn(input, { apiKey, model, fetchImpl, signal }) {
   const messages = [
     { role: 'user', content: JSON.stringify({ transcript: input.transcript, context: input.context }) }
   ]
   const checks = new Map()
   let toolCalls = 0
-  let repairs = 0
+  const repairedIssues = new Set()
   const seenCalls = new Set()
+  const retries = { remaining: 1 }
   for (let round = 0; round < 7; round++) {
     const payload = {
       model,
@@ -36,12 +51,12 @@ export async function tutorTurn(input, { apiKey, model, fetchImpl, signal }) {
       max_output_tokens: 4000,
       text: { format: { type: 'json_schema', name: 'maths_tutor_turn', strict: true, schema: tutorSchema } }
     }
-    const upstream = await fetchImpl(endpoint, {
+    const upstream = await requestSnapshot(fetchImpl, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify(payload)
-    })
+    }, retries)
     if (!upstream.ok) {
       if (upstream.status === 429) throw serviceError(429, 'provider_busy')
       if ([401, 403].includes(upstream.status)) throw serviceError(503, 'provider_auth')
@@ -81,12 +96,13 @@ export async function tutorTurn(input, { apiKey, model, fetchImpl, signal }) {
     try {
       return checkedTurn(JSON.parse(content[0].text), input, checks)
     } catch (error) {
-      if (repairs++ >= 1) break
+      const issue = error instanceof SyntaxError ? 'Return valid JSON.' : error.message
+      if (repairedIssues.has(issue) || repairedIssues.size >= 2) break
+      repairedIssues.add(issue)
       messages.push(...data.output, {
         role: 'developer',
         content:
-          'This snapshot failed a server integrity check. Use the original transcript, preserve evidence and call calculate for any missing checks, then return the complete snapshot. ' +
-          (error instanceof SyntaxError ? 'Return valid JSON.' : error.message)
+          'Repair this specific issue in the previous snapshot. Keep the other supported rows, values and tool checks. Return the complete corrected snapshot. ' + issue
       })
     }
   }
