@@ -86,16 +86,22 @@ export function createInterpretMiddleware({ apiKey, model = 'gpt-4.1-mini', fetc
     response.on('close', disconnected)
     let deadline
     try {
-      const chunks = []
-      let length = 0
-      for await (const chunk of request) {
-        length += chunk.length
-        if (length > maxBytes) return fail(413, 'request_too_large')
-        chunks.push(chunk)
-      }
       let body
-      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) }
-      catch { return fail(400, 'invalid_request') }
+      try {
+        if ('body' in request) {
+          body = request.body
+          if (Buffer.byteLength(JSON.stringify(body)) > maxBytes) return fail(413, 'request_too_large')
+        } else {
+          const chunks = []
+          let length = 0
+          for await (const chunk of request) {
+            length += chunk.length
+            if (length > maxBytes) return fail(413, 'request_too_large')
+            chunks.push(chunk)
+          }
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        }
+      } catch { return fail(400, 'invalid_request') }
       if (!validRequest(body)) return fail(400, 'invalid_request')
       deadline = setTimeout(() => controller.abort(), timeoutMs)
       const payload = {
