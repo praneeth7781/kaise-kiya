@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  BookOpen, Check, CheckCheck, CircleHelp, Headphones, Keyboard,
+  BookOpen, Check, CheckCheck, CircleHelp, Headphones, Keyboard, KeyRound,
   Languages, Lightbulb, LoaderCircle, Mic, NotebookPen, Pencil, Play,
   RotateCcw, Send, Sparkle, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
@@ -152,9 +152,9 @@ function App() {
       setDraft('')
       if (next.ready) setTyping(false)
       say(next.prompt)
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return
-      setFailedTurn({ text, details })
+      setFailedTurn({ text, details, showKeyNotice: error?.code === 'not_configured' })
       say(unavailablePrompt)
     } finally {
       if (request.current === controller) {
@@ -272,6 +272,16 @@ function App() {
 
   return <>
     <Header sound={!muted} toggleSound={toggleSound} />
+    {failedTurn?.showKeyNotice && <div className="key-notice">
+      <KeyRound size={20} aria-hidden="true" />
+      <div role="status">
+        <strong lang="en">OpenAI API key not set</strong>
+        <p>जवाब जाँचने के लिए सर्वर पर <code>OPENAI_API_KEY</code> सेट करें।</p>
+      </div>
+      <button type="button" aria-label="सूचना बंद करें" onClick={() => setFailedTurn({ ...failedTurn, showKeyNotice: false })}>
+        <X size={18} aria-hidden="true" />
+      </button>
+    </div>}
     <main className="page">
       <div className="page-heading">
         <h1>आज का अभ्यास<span className="rays" aria-hidden="true"><i /><i /><i /></span></h1>
@@ -295,7 +305,7 @@ function App() {
                 <button className="button primary" onClick={() => { clearWork(); setPage('done'); say(finishedPrompt) }}><Check size={20} />हो गया</button>
                 <button className="button secondary" onClick={() => replay(paperPrompt)}><Volume2 size={18} />फिर से सुनें</button>
               </div>
-            </section> : <div ref={panel}>
+            </section> : <div ref={panel} className={failedTurn?.showKeyNotice ? 'key-notice-offset' : undefined}>
               {started && <Steps session={session} />}
               <section className={'voice-panel' + (listening ? ' is-listening' : '')}>
                 {hasReply && !failedTurn && <div className={'reply' + (complete ? ' complete' : '')} role="status">

@@ -4,6 +4,14 @@
 
 A child explains in Hindi or Hinglish how much three kilos of mangoes cost at ₹48 per kilo. Kaise Kiya? turns their words into equations, helps them check each step, and gives them `4 × 39` to solve in their notebook.
 
+## Run with Docker
+
+```sh
+docker compose up
+```
+
+Open [http://localhost:5184](http://localhost:5184). The Hindi welcome screen works without an API key or an environment file. To enable the tutor, set `OPENAI_API_KEY` in your shell before starting Compose. You can also set `OPENAI_MODEL` to override the default.
+
 ## Run locally
 
 Use Node.js 22.12 or newer.

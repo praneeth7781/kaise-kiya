@@ -1,0 +1,8 @@
+services:
+  app:
+    build: .
+    ports:
+      - "5184:5184"
+    environment:
+      - OPENAI_API_KEY
+      - OPENAI_MODEL

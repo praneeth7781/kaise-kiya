@@ -22,7 +22,14 @@ async function interpret(transcript, context, signal, wantAudio) {
     body: JSON.stringify({ transcript, context, wantAudio }),
     signal,
   })
-  if (!response.ok) throw new Error('Interpretation unavailable')
+  if (!response.ok) {
+    const error = new Error('Interpretation unavailable')
+    if (response.status === 503) {
+      const body = await response.json().catch(() => null)
+      error.code = body?.error?.code
+    }
+    throw error
+  }
   return response.json()
 }
 

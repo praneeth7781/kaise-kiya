@@ -69,6 +69,20 @@ test('unavailable or malformed feedback leaves the last successful turn intact f
   }
 })
 
+test('only the missing-key API response identifies an unconfigured tutor', async t => {
+  const send = t.mock.method(globalThis, 'fetch')
+  for (const [response, expectedCode] of [
+    [Response.json({ error: { code: 'not_configured' } }, { status: 503 }), 'not_configured'],
+    [Response.json({ error: { code: 'provider_auth' } }, { status: 503 }), 'provider_auth'],
+    [new Response('Service unavailable', { status: 503 }), undefined],
+    [new Response(null, { status: 429 }), undefined],
+  ]) {
+    send.mock.mockImplementation(async () => response)
+    await assert.rejects(respond(createSession(), quote), error =>
+      error.message === 'Interpretation unavailable' && error.code === expectedCode)
+  }
+})
+
 test('confirmation keeps the original misheard phrase and the child’s repair', async () => {
   const original = '150 में से दो कम'
   const start = original.indexOf('दो')
