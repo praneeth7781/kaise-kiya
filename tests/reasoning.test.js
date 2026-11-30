@@ -17,6 +17,7 @@ test('the tutor controls the actual reply and receives earlier work without any 
     return partial
   } })
   assert.equal(first.audio, 'sample')
+  assert.equal(first.replyVoiceMode, 'openai')
   assert.equal(first.prompt, partial.prompt)
   assert.equal(first.ready, false)
   const words = 'फिर 48 और जोड़े'
@@ -34,24 +35,29 @@ test('the tutor controls the actual reply and receives earlier work without any 
   assert.deepEqual(next.steps, finished.steps)
 })
 
-test('speech and typing submit the same text-only lesson request', async t => {
+test('speech and typing send the selected reply voice with the same text-only lesson request', async t => {
   const input = 'answer is 96'
   const reply = { prompt: 'तुमने छियानवे कैसे निकाले?', ready: false, steps: [], answer: { quote: input, value: 96 } }
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
+  const send = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/api/interpret')
     assert.equal(options.method, 'POST')
     const body = JSON.parse(options.body)
-    assert.deepEqual(Object.keys(body).sort(), ['context', 'transcript', 'wantAudio'])
+    assert.deepEqual(Object.keys(body).sort(), ['context', 'transcript', 'voiceMode'])
     assert.equal(body.transcript, input)
-    assert.equal(body.wantAudio, true)
-    return Response.json(reply)
+    return Response.json(body.voiceMode === 'openai' ? { ...reply, audio: 'recording' } : reply)
   })
-  for (const source of [undefined, { uncertainNumbers: [] }]) {
-    const next = await respond(createSession(), input, source, { wantAudio: true })
-    assert.deepEqual(next.steps, [])
-    assert.equal(next.ready, false)
-    assert.equal(next.prompt, reply.prompt)
-    assert.equal(next.answer.value, 96)
+  for (const mode of ['openai', 'device']) {
+    for (const source of [undefined, { uncertainNumbers: [] }]) {
+      const next = await respond(createSession(), input, source, { voiceMode: mode })
+      const sent = JSON.parse(send.mock.calls.at(-1).arguments[1].body)
+      assert.equal(sent.voiceMode, mode)
+      assert.equal(next.replyVoiceMode, mode)
+      assert.equal(next.audio, mode === 'openai' ? 'recording' : null)
+      assert.deepEqual(next.steps, [])
+      assert.equal(next.ready, false)
+      assert.equal(next.prompt, reply.prompt)
+      assert.equal(next.answer.value, 96)
+    }
   }
 })
 

@@ -1,5 +1,5 @@
 import { readNumbers } from './numbers.js'
-import { findPromptClip, promptClips } from './promptClips.js'
+import { findPromptClip } from './promptClips.js'
 
 const micErrors = {
   'not-allowed': 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
@@ -11,6 +11,11 @@ const micErrors = {
 const micRetry = 'आवाज़ साफ़ नहीं सुनाई दी। माइक दबाकर फिर बोलें।'
 const noMic = 'इस पेज पर माइक उपलब्ध नहीं है। आप अपना जवाब लिख सकते हैं।'
 const noAudio = 'आवाज़ नहीं चल पाई। फ़ोन की हिन्दी आवाज़ जाँचकर फिर सुनें।'
+const noHindiVoice = 'इस डिवाइस पर हिन्दी आवाज़ उपलब्ध नहीं है। फ़ोन की भाषा सेटिंग में हिन्दी आवाज़ जोड़ें या OpenAI चुनें।'
+const deviceFailure = 'डिवाइस की हिन्दी आवाज़ नहीं चल पाई। फिर सुनें या OpenAI चुनें।'
+const deviceTimeout = 'डिवाइस की हिन्दी आवाज़ समय पर शुरू नहीं हुई। फिर सुनें या OpenAI चुनें।'
+const noRecording = 'इस जवाब की OpenAI रिकॉर्डिंग उपलब्ध नहीं है। इसे सुनने के लिए डिवाइस की आवाज़ चुनें।'
+const recordingFailure = 'OpenAI रिकॉर्डिंग नहीं चल पाई। फिर सुनें या डिवाइस की आवाज़ चुनें।'
 
 function words(segments) {
   return segments.map(segment => segment[0].transcript).join(' ')
@@ -55,7 +60,13 @@ export function createVoice(callbacks = {}, browser = window) {
   const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
   const supported = Boolean(Recognition) && browser.isSecureContext !== false
   const synthesis = browser.speechSynthesis
-  synthesis?.getVoices() // Begin loading the device's voices before the first tap.
+  function hindiVoice() {
+    try {
+      const voices = synthesis?.getVoices() || []
+      return voices.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || voices.find(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
+    } catch { return null }
+  }
+  hindiVoice() // Begin loading the device's voices before the first tap.
   let session = null
   let retrySegments = []
   let utterance = null
@@ -66,8 +77,9 @@ export function createVoice(callbacks = {}, browser = window) {
     if (!utterance && !audio) return
     clearTimeout(speechDeadline)
     if (audio) {
-      audio.pause()
+      const previous = audio
       audio = null
+      previous.pause()
     }
     if (utterance) {
       utterance = null
@@ -174,18 +186,13 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  function speak(text, recording = null, hearing = false) {
+  function speak(text, { mode = 'openai', recording = null, hearing = false } = {}) {
     if (!text) return
     if (session) cancelListening()
     cancelSpeech()
-    const spoken = text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस')
-    const clip = findPromptClip(spoken, hearing)
-    const clipUrl = clip && (import.meta.env?.BASE_URL || '/') + 'audio/' + clip + '.mp3'
-    const voices = synthesis?.getVoices() || []
-    const hindi = voices.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || voices.find(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
-    const canSpeak = hindi && browser.SpeechSynthesisUtterance
-    const canPlay = clip && browser.Audio
-    const reportFailure = () => callbacks.onSpeechError?.(noAudio)
+    const paperText = text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस')
+    const clip = findPromptClip(text) || (paperText !== text && findPromptClip(paperText) === 'paper' ? 'paper' : null)
+    const hearingFallback = hearing && !clip && findPromptClip(text, true)
 
     function playClip(url, onFailure) {
       let player
@@ -207,11 +214,20 @@ export function createVoice(callbacks = {}, browser = window) {
       try { player.play().catch(player.onerror) } catch { player.onerror() }
     }
 
-    function speakText(onFailure) {
-      const next = new browser.SpeechSynthesisUtterance(spoken)
-      next.lang = 'hi-IN'
-      next.rate = 0.92
-      next.voice = hindi
+    function playBundled(name, onFailure) {
+      playClip((import.meta.env?.BASE_URL || '/') + 'audio/' + name + '.mp3', onFailure)
+    }
+
+    function speakText(onFailure = reason => callbacks.onSpeechError?.(clip ? noAudio : reason)) {
+      const hindi = hindiVoice()
+      if (!hindi || !browser.SpeechSynthesisUtterance) return onFailure(noHindiVoice)
+      let next
+      try {
+        next = new browser.SpeechSynthesisUtterance(clip === 'paper' ? paperText : text)
+        next.lang = 'hi-IN'
+        next.rate = 0.92
+        next.voice = hindi
+      } catch { return onFailure(deviceFailure) }
       utterance = next
       next.onstart = () => {
         if (utterance !== next) return
@@ -227,32 +243,23 @@ export function createVoice(callbacks = {}, browser = window) {
       next.onerror = () => {
         if (utterance !== next) return
         next.onend()
-        onFailure()
+        onFailure(deviceFailure)
       }
       speechDeadline = setTimeout(() => {
         if (utterance !== next) return
         next.onend()
         synthesis.cancel()
-        onFailure()
+        onFailure(deviceTimeout)
       }, 2200)
       try { synthesis.speak(next) } catch { next.onerror() }
     }
 
-    function playOnDevice() {
-      if (canPlay && (Object.hasOwn(promptClips, spoken) || !canSpeak)) {
-        playClip(clipUrl, canSpeak ? () => speakText(reportFailure) : reportFailure)
-      } else if (canSpeak) {
-        speakText(canPlay ? () => playClip(clipUrl, reportFailure) : reportFailure)
-      } else {
-        reportFailure()
-      }
-    }
-
-    if (typeof recording === 'string' && recording && browser.Audio) {
-      playClip('data:audio/mpeg;base64,' + recording, playOnDevice)
-    } else {
-      playOnDevice()
-    }
+    if (clip) return playBundled(clip, () => speakText())
+    if (hearingFallback) return speakText(() => playBundled(hearingFallback, () => callbacks.onSpeechError?.(noAudio)))
+    if (mode === 'device') return speakText()
+    if (typeof recording !== 'string' || !recording) return callbacks.onSpeechError?.(noRecording)
+    if (!browser.Audio) return callbacks.onSpeechError?.(recordingFailure)
+    playClip('data:audio/mpeg;base64,' + recording, () => callbacks.onSpeechError?.(recordingFailure))
   }
 
   function onHidden() {

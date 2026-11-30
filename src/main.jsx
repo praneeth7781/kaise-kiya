@@ -10,10 +10,22 @@ import '@fontsource-variable/bricolage-grotesque/wght.css';
 import '@fontsource-variable/noto-sans-devanagari/wght.css';
 import { createSession, openingQuestion, respond, unavailablePrompt } from './reasoning.js';
 import { createVoice } from './voice.js';
+import { findPromptClip } from './promptClips.js';
 import './style.css';
 
 const paperPrompt = 'चार गुणा उनतालीस। अपनी कॉपी में हल करो।';
 const finishedPrompt = 'शाबाश! आज का अभ्यास पूरा हुआ।';
+const voicePreference = 'kaise-kiya.reply-voice';
+
+function savedVoiceMode() {
+  try {
+    return window.localStorage.getItem(voicePreference) === 'device' ? 'device' : 'openai'
+  } catch { return 'openai' }
+}
+
+function needsNextRecording(session, mode) {
+  return mode === 'openai' && session.replyVoiceMode === 'device' && !session.audio && !findPromptClip(session.prompt)
+}
 
 function Header({ sound, toggleSound }) {
   const Speaker = sound ? Volume2 : VolumeX;
@@ -106,6 +118,7 @@ function App() {
   const [page, setPage] = useState('welcome')
   const [session, setSession] = useState(createSession)
   const [muted, setMuted] = useState(false)
+  const [voiceMode, setVoiceMode] = useState(savedVoiceMode)
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -120,6 +133,7 @@ function App() {
   const voice = useRef(null)
   const latest = useRef(session)
   const mutedRef = useRef(false)
+  const voiceModeRef = useRef(voiceMode)
   const textBox = useRef(null)
   const panel = useRef(null)
   const started = page !== 'welcome'
@@ -131,7 +145,17 @@ function App() {
     if (mutedRef.current && !force) return
     const current = latest.current
     const matchesTurn = current.prompt === text
-    voice.current?.speak(text, matchesTurn ? current.audio : null, matchesTurn && Boolean(current.hearing))
+    const mode = voiceModeRef.current
+    if (matchesTurn && needsNextRecording(current, mode)) return
+    voice.current?.speak(text, { mode, recording: matchesTurn ? current.audio : null, hearing: matchesTurn && Boolean(current.hearing) })
+  }
+
+  function changeVoiceMode(mode) {
+    voice.current?.cancelSpeech()
+    voiceModeRef.current = mode
+    setVoiceMode(mode)
+    setSpeechError('')
+    try { window.localStorage.setItem(voicePreference, mode) } catch { /* Still applies for this session. */ }
   }
 
   async function submit(text, details) {
@@ -145,7 +169,7 @@ function App() {
     setInterim('')
     setMicError('')
     try {
-      const next = await respond(latest.current, text.trim(), details, { signal: controller.signal, wantAudio: true })
+      const next = await respond(latest.current, text.trim(), details, { signal: controller.signal, voiceMode: voiceModeRef.current })
       if (controller.signal.aborted) return
       latest.current = next
       setSession(next)
@@ -199,9 +223,9 @@ function App() {
   function toggleSound() {
     mutedRef.current = !mutedRef.current
     setMuted(mutedRef.current)
+    setSpeechError('')
     if (mutedRef.current) voice.current.cancelSpeech()
     else if (started && !listening && !checking) say(paper ? paperPrompt : done ? finishedPrompt : currentPrompt)
-    setSpeechError('')
   }
 
   function replay(text) {
@@ -267,6 +291,7 @@ function App() {
   const complete = session.ready
   const hasReply = session.history.length > 0
   const currentPrompt = failedTurn ? unavailablePrompt : session.prompt
+  const nextTurnOnly = !failedTurn && needsNextRecording(session, voiceMode)
   const voiceTitle = checking ? 'तुम्हारा तरीका समझ रहे हैं…' : finishing ? 'बात सुन ली…' : listening ? 'सुन रहे हैं…' : started ? 'अपनी बात बताओ' : 'बोलकर बताओ'
   const MicIcon = checking || finishing ? LoaderCircle : listening ? Square : Mic
 
@@ -330,11 +355,19 @@ function App() {
                   {complete && <button className="button primary" onClick={practice}><Pencil size={18} />अब खुद करें</button>}
                   {failedTurn && !listening && <button className="button primary" onClick={() => submit(failedTurn.text, failedTurn.details)}><RotateCcw size={18} />फिर कोशिश करें</button>}
                   {micError && !complete && <button className="button primary" onClick={mic}><Mic size={18} />माइक फिर आज़माएँ</button>}
-                  <button className={'button secondary' + (speaking ? ' playing' : '')} disabled={listening || checking} onClick={() => replay(currentPrompt)}>
+                  <button className={'button secondary' + (speaking ? ' playing' : '')} disabled={listening || checking || nextTurnOnly} aria-describedby={nextTurnOnly ? 'next-voice-note' : undefined} onClick={() => replay(currentPrompt)}>
                     <Volume2 size={started ? 18 : 19} />{started ? 'फिर से सुनें' : 'सवाल सुनें'}
                   </button>
                   {hasReply && <button className="text-button" disabled={listening || checking} onClick={() => replay(openingQuestion)}>मूल सवाल सुनें</button>}
                 </div>
+                <div className="reply-voice-setting">
+                  <label htmlFor="voice-mode">जवाब की आवाज़</label>
+                  <select id="voice-mode" lang="en" value={voiceMode} onChange={e => changeVoiceMode(e.target.value)}>
+                    <option value="openai">OpenAI voice</option>
+                    <option value="device">Device voice</option>
+                  </select>
+                </div>
+                {nextTurnOnly && <p id="next-voice-note" className="voice-error" role="status">इस जवाब की OpenAI रिकॉर्डिंग नहीं बनी। OpenAI voice अगले जवाब से सुनाई देगी।</p>}
                 {started && !complete && !listening && <div className="input-options">
                   <button className="text-button" onClick={toggleTyping} disabled={checking} aria-expanded={typing} aria-controls="typed-answer">
                     {typing ? <X size={16} /> : <Keyboard size={17} />}{typing ? 'लिखना बंद करें' : 'लिखकर बताएँ'}

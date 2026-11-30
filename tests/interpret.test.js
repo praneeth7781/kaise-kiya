@@ -189,7 +189,46 @@ test('a missing calculator check triggers one repair and cannot escape as an unc
   assert.equal((await ungrounded.invoke()).payload.error.code, 'invalid_interpretation')
   assert.equal(ungrounded.requests.length, 2)
 })
-test('optional audio is generated only for the approved prompt; synthesis failure retains valid text', async () => {
+test('a fresh device-mode turn uses the model and its calculator without requesting audio', async () => {
+  const transcript = 'हर किलो के अड़तालीस को तीन से गुणा किया।'
+  const finalTurn = {
+    ...baseTurn,
+    prompt: 'तुमने एक किलो का दाम तीन से गुणा किया।',
+    ready: true,
+    finalStepId: 'total',
+    targetExpression: '3*48',
+    steps: [{
+      id: 'total', quote: transcript, meaning: 'तीन किलो की कीमत', correctionQuote: null,
+      expression: '48*3', statedResult: null, statedResultQuote: null, status: 'verified', answerQuote: null
+    }],
+    answer: null
+  }
+  let synthesisCalls = 0
+  const h = harness((n, body) => {
+    assert.equal(body.model, 'gpt-6-luna')
+    assert.deepEqual(body.tools, [calculatorTool])
+    assert.deepEqual(JSON.parse(body.input[0].content), { transcript, context })
+    if (n === 1) return response(toolCall('check-price', ['48*3', '3*48']))
+    const checked = body.input.at(-1)
+    assert.equal(checked.type, 'function_call_output')
+    assert.equal(checked.call_id, 'check-price')
+    assert.deepEqual(JSON.parse(checked.output).calculations, [
+      { expression: '48 × 3', result: 144 },
+      { expression: '3 × 48', result: 144 }
+    ])
+    return response(message(finalTurn))
+  }, { synthesize: async () => { synthesisCalls++; return 'unexpected-audio' } })
+  const res = await h.invoke({ transcript, context, voiceMode: 'device' })
+  assert.equal(res.status, 200)
+  assert.equal(res.payload.prompt, finalTurn.prompt)
+  assert.equal(res.payload.steps[0].equation, '48 × 3 = 144')
+  assert.equal(res.payload.ready, true)
+  assert.equal(res.payload.audio, undefined)
+  assert.equal(synthesisCalls, 0)
+  assert.equal(h.requests.length, 2)
+})
+
+test('explicit voice mode selects synthesis and takes precedence over a legacy audio flag', async () => {
   const prompts = []
   const h = harness(() => response(message(baseTurn)), {
     synthesize: async (text) => {
@@ -198,8 +237,12 @@ test('optional audio is generated only for the approved prompt; synthesis failur
     }
   })
   assert.equal((await h.invoke()).payload.audio, undefined)
+  assert.equal((await h.invoke({ ...input, wantAudio: false })).payload.audio, undefined)
+  assert.equal((await h.invoke({ ...input, voiceMode: 'device', wantAudio: true })).payload.audio, undefined)
   assert.equal((await h.invoke({ ...input, wantAudio: true })).payload.audio, 'mock-audio')
-  assert.deepEqual(prompts, [baseTurn.prompt])
+  assert.equal((await h.invoke({ ...input, voiceMode: 'openai' })).payload.audio, 'mock-audio')
+  assert.equal((await h.invoke({ ...input, voiceMode: 'openai', wantAudio: false })).payload.audio, 'mock-audio')
+  assert.deepEqual(prompts, Array(3).fill(baseTurn.prompt))
   const h2 = harness(() => response(message(baseTurn)), {
     synthesize: async () => {
       throw new Error('unavailable')
@@ -215,6 +258,8 @@ test('server checks method input and origin before reaching the chat model', asy
   for (const body of [
     { ...input, audio: 'unused' },
     { ...input, wantAudio: 'yes' },
+    { ...input, voiceMode: 'cloud', wantAudio: true },
+    { ...input, voiceMode: null },
     { ...input, context: { ...context, history: Array(9).fill('text') } },
     { ...input, context: { ...context, lesson: { ...lessonContext, rate: 99 } } },
     { ...input, context: { ...context, steps: [{ id: 'x', privateData: 'unused' }] } }

@@ -23,7 +23,7 @@ cp -n .env.example .env.local
 
 Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6-luna`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the Hindi reply. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
 
-The tutor receives text only. The server sends its finished reply to `gpt-audio-1.5` for Hindi playback and checks the returned transcript before using the audio. Replay reuses that recording. Fixed prompts have bundled Hindi recordings.
+The tutor receives text only. With **OpenAI voice** (default), the server sends the finished reply to `gpt-audio-1.5` and checks the returned transcript before using the recording. With **Device voice**, the browser reads the reply with a Hindi voice and the server skips audio generation. Both modes use the bundled recordings for fixed prompts.
 
 ```sh
 npm run dev -- --host 127.0.0.1 --port 5184 --strictPort
@@ -39,7 +39,11 @@ With USB debugging enabled and the computer authorized, forward the app’s port
 adb reverse tcp:5184 tcp:5184
 ```
 
+Without `adb`, open `chrome://inspect/#devices` in desktop Chrome. Under **Port forwarding**, enable forwarding, map port `5184` to `127.0.0.1:5184`, and click **Done**.
+
 Open the lesson in Android Chrome and allow microphone access. Hosted deployments need HTTPS for the mic. [Open on the phone](http://localhost:5184/)
+
+To compare voices, select **OpenAI voice** under **जवाब की आवाज़**. Tap **शुरू करें**, then tap the mic and say “मैंने दो किलो के लिए अड़तालीस को दुगना करके छियानवे निकाले। तीसरे किलो का हिसाब अभी बाकी है।” Tap the mic again and wait for the tutor’s follow-up. Select **Device voice** and tap **फिर से सुनें**, then switch back to **OpenAI voice** and replay the same sentence. A Hindi voice must be available in Chrome for device playback. The browser remembers your selection. A turn submitted in Device voice has no OpenAI recording.
 
 ## Test and run in production
 

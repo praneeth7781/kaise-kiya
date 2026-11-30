@@ -38,8 +38,9 @@ const same = (a, b) => a !== null && b !== null && Math.abs(a - b) < 1e-8
 
 export function validTutorRequest(body) {
   if (
-    !only(body, ['context', 'transcript', 'wantAudio']) ||
+    !only(body, ['context', 'transcript', 'voiceMode', 'wantAudio']) ||
     !short(body.transcript, 4000) ||
+    (Object.hasOwn(body, 'voiceMode') && !['openai', 'device'].includes(body.voiceMode)) ||
     (Object.hasOwn(body, 'wantAudio') && typeof body.wantAudio !== 'boolean')
   )
     return false

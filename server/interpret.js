@@ -71,7 +71,8 @@ export function createInterpretMiddleware({
       const options = { apiKey, model, fetchImpl, signal: controller.signal }
       const turn = await tutorTurn(body, options)
       clearTimeout(deadline)
-      if (body.wantAudio && !controller.signal.aborted) {
+      const synthesizeAudio = body.voiceMode === undefined ? body.wantAudio : body.voiceMode === 'openai'
+      if (synthesizeAudio && !controller.signal.aborted) {
         try {
           const audio = await synthesize(turn.prompt, options)
           if (audio) turn.audio = audio
