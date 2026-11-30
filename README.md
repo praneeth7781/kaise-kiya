@@ -23,7 +23,7 @@ cp -n .env.example .env.local
 
 Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6-luna`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the Hindi reply. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
 
-The tutor receives text only. With **OpenAI voice** (default), the server sends the finished reply to `gpt-audio-1.5` and checks the returned transcript before using the recording. With **Device voice**, the browser reads the reply with a Hindi voice and the server skips audio generation. Both modes use the bundled recordings for fixed prompts.
+The browser transcribes the microphone input and sends the transcript and lesson context to the tutor. The server returns text and equations. The browser reads each generated reply with an available Hindi device voice. Fixed prompts, including the mango question and the notebook exercise, use bundled Hindi recordings.
 
 ```sh
 npm run dev -- --host 127.0.0.1 --port 5184 --strictPort
@@ -43,7 +43,7 @@ Without `adb`, open `chrome://inspect/#devices` in desktop Chrome. Under **Port 
 
 Open the lesson in Android Chrome and allow microphone access. Hosted deployments need HTTPS for the mic. [Open on the phone](http://localhost:5184/)
 
-To compare voices, select **OpenAI voice** under **जवाब की आवाज़**. Tap **शुरू करें**, then tap the mic and say “मैंने दो किलो के लिए अड़तालीस को दुगना करके छियानवे निकाले। तीसरे किलो का हिसाब अभी बाकी है।” Tap the mic again and wait for the tutor’s follow-up. Select **Device voice** and tap **फिर से सुनें**, then switch back to **OpenAI voice** and replay the same sentence. A Hindi voice must be available in Chrome for device playback. The browser remembers your selection. A turn submitted in Device voice has no OpenAI recording.
+Tap **फिर से सुनें** to hear the displayed reply again. Replay happens on the device. If Chrome cannot play the reply, the text stays visible. If a Hindi voice is missing, enable one in the phone’s text-to-speech settings and tap **फिर से सुनें**.
 
 ## Test and run in production
 

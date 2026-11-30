@@ -1,6 +1,5 @@
 import { validTutorRequest } from './tutorSchema.js'
 import { tutorTurn } from './tutor.js'
-import { synthesizePrompt } from './speech.js'
 
 const maxBytes = 65536
 
@@ -18,8 +17,7 @@ export function createInterpretMiddleware({
   apiKey,
   model = 'gpt-6-luna',
   fetchImpl = fetch,
-  timeoutMs = 40000,
-  synthesize = synthesizePrompt
+  timeoutMs = 40000
 } = {}) {
   let inFlight = 0
   return async function interpret(request, response, next) {
@@ -70,16 +68,6 @@ export function createInterpretMiddleware({
       deadline = setTimeout(() => controller.abort(), timeoutMs)
       const options = { apiKey, model, fetchImpl, signal: controller.signal }
       const turn = await tutorTurn(body, options)
-      clearTimeout(deadline)
-      const synthesizeAudio = body.voiceMode === undefined ? body.wantAudio : body.voiceMode === 'openai'
-      if (synthesizeAudio && !controller.signal.aborted) {
-        try {
-          const audio = await synthesize(turn.prompt, options)
-          if (audio) turn.audio = audio
-        } catch {
-          /* Text remains usable when optional audio is unavailable. */
-        }
-      }
       return reply(response, 200, turn)
     } catch (error) {
       if (controller.signal.aborted) return fail(504, 'provider_timeout')

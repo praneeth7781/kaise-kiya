@@ -53,9 +53,11 @@ async function invoke(middleware, body = input, headers = {}) {
 }
 function harness(provider, settings = {}) {
   const requests = []
+  const endpoints = []
   const middleware = createInterpretMiddleware({
     apiKey: 'unit-test-placeholder',
     fetchImpl: async (url, options) => {
+      endpoints.push(url)
       assert.equal(url, 'https://api.openai.com/v1/responses')
       assert.equal(options.headers.Authorization, 'Bearer unit-test-placeholder')
       const body = JSON.parse(options.body)
@@ -64,7 +66,7 @@ function harness(provider, settings = {}) {
     },
     ...settings
   })
-  return { requests, invoke: (body, headers) => invoke(middleware, body, headers) }
+  return { requests, endpoints, invoke: (body, headers) => invoke(middleware, body, headers) }
 }
 
 test('the model decides the reply to a bare answer without inventing a calculation', async () => {
@@ -189,7 +191,7 @@ test('a missing calculator check triggers one repair and cannot escape as an unc
   assert.equal((await ungrounded.invoke()).payload.error.code, 'invalid_interpretation')
   assert.equal(ungrounded.requests.length, 2)
 })
-test('a fresh device-mode turn uses the model and its calculator without requesting audio', async () => {
+test('a fresh maths turn returns the model reply and its checked equation', async () => {
   const transcript = 'हर किलो के अड़तालीस को तीन से गुणा किया।'
   const finalTurn = {
     ...baseTurn,
@@ -203,7 +205,6 @@ test('a fresh device-mode turn uses the model and its calculator without request
     }],
     answer: null
   }
-  let synthesisCalls = 0
   const h = harness((n, body) => {
     assert.equal(body.model, 'gpt-6-luna')
     assert.deepEqual(body.tools, [calculatorTool])
@@ -217,38 +218,28 @@ test('a fresh device-mode turn uses the model and its calculator without request
       { expression: '3 × 48', result: 144 }
     ])
     return response(message(finalTurn))
-  }, { synthesize: async () => { synthesisCalls++; return 'unexpected-audio' } })
-  const res = await h.invoke({ transcript, context, voiceMode: 'device' })
+  })
+  const res = await h.invoke({ transcript, context })
   assert.equal(res.status, 200)
   assert.equal(res.payload.prompt, finalTurn.prompt)
   assert.equal(res.payload.steps[0].equation, '48 × 3 = 144')
   assert.equal(res.payload.ready, true)
   assert.equal(res.payload.audio, undefined)
-  assert.equal(synthesisCalls, 0)
   assert.equal(h.requests.length, 2)
 })
 
-test('explicit voice mode selects synthesis and takes precedence over a legacy audio flag', async () => {
-  const prompts = []
-  const h = harness(() => response(message(baseTurn)), {
-    synthesize: async (text) => {
-      prompts.push(text)
-      return 'mock-audio'
-    }
-  })
-  assert.equal((await h.invoke()).payload.audio, undefined)
-  assert.equal((await h.invoke({ ...input, wantAudio: false })).payload.audio, undefined)
-  assert.equal((await h.invoke({ ...input, voiceMode: 'device', wantAudio: true })).payload.audio, undefined)
-  assert.equal((await h.invoke({ ...input, wantAudio: true })).payload.audio, 'mock-audio')
-  assert.equal((await h.invoke({ ...input, voiceMode: 'openai' })).payload.audio, 'mock-audio')
-  assert.equal((await h.invoke({ ...input, voiceMode: 'openai', wantAudio: false })).payload.audio, 'mock-audio')
-  assert.deepEqual(prompts, Array(3).fill(baseTurn.prompt))
-  const h2 = harness(() => response(message(baseTurn)), {
-    synthesize: async () => {
-      throw new Error('unavailable')
-    }
-  })
-  assert.equal((await h2.invoke({ ...input, wantAudio: true })).payload.prompt, baseTurn.prompt)
+test('legacy playback fields receive the same text-only reply and never reach the tutor', async () => {
+  for (const preferences of [
+    {}, { wantAudio: true }, { wantAudio: false }, { voiceMode: 'openai' },
+    { voiceMode: 'device' }, { voiceMode: 'device', wantAudio: true }
+  ]) {
+    const h = harness(() => response(message(baseTurn)))
+    const res = await h.invoke({ ...input, ...preferences })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.payload, { prompt: baseTurn.prompt, ready: false, steps: [], answer: baseTurn.answer })
+    assert.deepEqual(h.endpoints, ['https://api.openai.com/v1/responses'])
+    assert.deepEqual(JSON.parse(h.requests[0].input[0].content), input)
+  }
 })
 test('server checks method input and origin before reaching the chat model', async () => {
   const m = createInterpretMiddleware({

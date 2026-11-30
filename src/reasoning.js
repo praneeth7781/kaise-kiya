@@ -6,7 +6,7 @@ export { openingQuestion }
 export const unavailablePrompt = 'अभी तुम्हारी बात जाँच नहीं पाए। फिर कोशिश करो।'
 
 export function createSession() {
-  return { prompt: openingQuestion, ready: false, steps: [], answer: null, history: [], lastUtterance: '', audio: null, replyVoiceMode: null }
+  return { prompt: openingQuestion, ready: false, steps: [], answer: null, history: [], lastUtterance: '' }
 }
 
 function contextFor(session) {
@@ -15,11 +15,11 @@ function contextFor(session) {
   return { lesson: lessonContext, history, steps: session.steps, answer: session.answer, prompt: session.prompt }
 }
 
-async function interpret(transcript, context, signal, voiceMode) {
+async function interpret(transcript, context, signal) {
   const response = await fetch('/api/interpret', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcript, context, voiceMode }),
+    body: JSON.stringify({ transcript, context }),
     signal,
   })
   if (!response.ok) {
@@ -33,13 +33,13 @@ async function interpret(transcript, context, signal, voiceMode) {
   return response.json()
 }
 
-function applyReply(state, transcript, reply, voiceMode) {
+function applyReply(state, transcript, reply) {
   if (typeof reply?.prompt !== 'string' || !reply.prompt.trim() || typeof reply.ready !== 'boolean' ||
       !Array.isArray(reply.steps) || reply.steps.length > 32 || !reply.steps.every(isStep) || !isAnswer(reply.answer)) {
     throw new Error('Incomplete tutor reply')
   }
   return {
-    prompt: reply.prompt, replyVoiceMode: voiceMode, audio: typeof reply.audio === 'string' ? reply.audio : null,
+    prompt: reply.prompt,
     steps: reply.steps, answer: reply.answer, ready: reply.ready,
     lastUtterance: transcript, history: [...state.history, transcript],
   }
@@ -58,8 +58,6 @@ function waitForNumber(session, transcript, hearing) {
     history: [...session.history, transcript],
     lastUtterance: transcript,
     ready: false,
-    audio: null,
-    replyVoiceMode: null,
     prompt: hearingPrompt(hearing),
   }
 }
@@ -98,7 +96,7 @@ function attachCorrections(step, text, edits) {
 }
 
 // Both the microphone and the typed form commit a turn only after interpretation and validation succeed.
-export async function respond(session, input, details, { signal, voiceMode = 'openai', tutor = interpret } = {}) {
+export async function respond(session, input, details, { signal, tutor = interpret } = {}) {
   const transcript = input.trim()
   if (!transcript) return session
 
@@ -116,8 +114,8 @@ export async function respond(session, input, details, { signal, voiceMode = 'op
       return waitForNumber(session, transcript, { ...hearing, repairs })
     }
     const { text, edits } = confirmedTranscript(hearing, repairs)
-    const reply = await tutor(text, contextFor(hearing.base), signal, voiceMode)
-    const next = applyReply(hearing.base, text, reply, voiceMode)
+    const reply = await tutor(text, contextFor(hearing.base), signal)
+    const next = applyReply(hearing.base, text, reply)
     const priorQuotes = new Map(hearing.base.steps.map(step => [step.id, step.quote]))
     const steps = next.steps.map(step => priorQuotes.get(step.id) === step.quote ? step : attachCorrections(step, text, edits))
     return {
@@ -128,6 +126,6 @@ export async function respond(session, input, details, { signal, voiceMode = 'op
     }
   }
 
-  const reply = await tutor(transcript, contextFor(session), signal, voiceMode)
-  return applyReply(session, transcript, reply, voiceMode)
+  const reply = await tutor(transcript, contextFor(session), signal)
+  return applyReply(session, transcript, reply)
 }

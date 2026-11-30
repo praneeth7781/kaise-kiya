@@ -1,4 +1,3 @@
-// Exact recordings take precedence over device voices; dynamic prompts can use a spoken summary.
 export const promptClips = {
   'अभी तुम्हारी बात जाँच नहीं पाए। फिर कोशिश करो।': 'retry-interpretation',
   'कैसे किया?': 'how',

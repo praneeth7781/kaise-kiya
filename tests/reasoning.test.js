@@ -7,7 +7,7 @@ const subtotal = {
   id: 's1', quote, meaning: 'दो किलो की कीमत', equation: '2 × 48 = 96',
   statedResult: 96, expectedResult: 96, status: 'verified', correctionQuote: null, answerQuote: null,
 }
-const partial = { steps: [subtotal], answer: null, ready: false, prompt: 'एक किलो और लेने पर कितना लगेगा?', audio: 'sample' }
+const partial = { steps: [subtotal], answer: null, ready: false, prompt: 'एक किलो और लेने पर कितना लगेगा?' }
 
 test('the tutor controls the actual reply and receives earlier work without any audio', async () => {
   const first = await respond(createSession(), quote, null, { tutor: async (transcript, context) => {
@@ -16,8 +16,6 @@ test('the tutor controls the actual reply and receives earlier work without any 
     assert.equal(context.lesson.question, openingQuestion)
     return partial
   } })
-  assert.equal(first.audio, 'sample')
-  assert.equal(first.replyVoiceMode, 'openai')
   assert.equal(first.prompt, partial.prompt)
   assert.equal(first.ready, false)
   const words = 'फिर 48 और जोड़े'
@@ -29,35 +27,25 @@ test('the tutor controls the actual reply and receives earlier work without any 
       history: [quote], prompt: partial.prompt, steps: [subtotal], answer: null })
     return finished
   } })
-  assert.equal(next.audio, null)
   assert.equal(next.prompt, finished.prompt)
   assert.equal(next.ready, true)
   assert.deepEqual(next.steps, finished.steps)
 })
 
-test('speech and typing send the selected reply voice with the same text-only lesson request', async t => {
+test('microphone and typed turns send only the transcript and lesson context', async t => {
   const input = 'answer is 96'
   const reply = { prompt: 'तुमने छियानवे कैसे निकाले?', ready: false, steps: [], answer: { quote: input, value: 96 } }
-  const send = t.mock.method(globalThis, 'fetch', async (url, options) => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/api/interpret')
     assert.equal(options.method, 'POST')
     const body = JSON.parse(options.body)
-    assert.deepEqual(Object.keys(body).sort(), ['context', 'transcript', 'voiceMode'])
+    assert.deepEqual(Object.keys(body).sort(), ['context', 'transcript'])
     assert.equal(body.transcript, input)
-    return Response.json(body.voiceMode === 'openai' ? { ...reply, audio: 'recording' } : reply)
+    return Response.json(reply)
   })
-  for (const mode of ['openai', 'device']) {
-    for (const source of [undefined, { uncertainNumbers: [] }]) {
-      const next = await respond(createSession(), input, source, { voiceMode: mode })
-      const sent = JSON.parse(send.mock.calls.at(-1).arguments[1].body)
-      assert.equal(sent.voiceMode, mode)
-      assert.equal(next.replyVoiceMode, mode)
-      assert.equal(next.audio, mode === 'openai' ? 'recording' : null)
-      assert.deepEqual(next.steps, [])
-      assert.equal(next.ready, false)
-      assert.equal(next.prompt, reply.prompt)
-      assert.equal(next.answer.value, 96)
-    }
+  for (const source of [undefined, { uncertainNumbers: [] }]) {
+    const next = await respond(createSession(), input, source)
+    assert.deepEqual(next, { ...reply, lastUtterance: input, history: [input] })
   }
 })
 

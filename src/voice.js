@@ -10,12 +10,9 @@ const micErrors = {
 }
 const micRetry = 'आवाज़ साफ़ नहीं सुनाई दी। माइक दबाकर फिर बोलें।'
 const noMic = 'इस पेज पर माइक उपलब्ध नहीं है। आप अपना जवाब लिख सकते हैं।'
-const noAudio = 'आवाज़ नहीं चल पाई। फ़ोन की हिन्दी आवाज़ जाँचकर फिर सुनें।'
-const noHindiVoice = 'इस डिवाइस पर हिन्दी आवाज़ उपलब्ध नहीं है। फ़ोन की भाषा सेटिंग में हिन्दी आवाज़ जोड़ें या OpenAI चुनें।'
-const deviceFailure = 'डिवाइस की हिन्दी आवाज़ नहीं चल पाई। फिर सुनें या OpenAI चुनें।'
-const deviceTimeout = 'डिवाइस की हिन्दी आवाज़ समय पर शुरू नहीं हुई। फिर सुनें या OpenAI चुनें।'
-const noRecording = 'इस जवाब की OpenAI रिकॉर्डिंग उपलब्ध नहीं है। इसे सुनने के लिए डिवाइस की आवाज़ चुनें।'
-const recordingFailure = 'OpenAI रिकॉर्डिंग नहीं चल पाई। फिर सुनें या डिवाइस की आवाज़ चुनें।'
+const noAudio = 'आवाज़ नहीं चल पाई। “फिर से सुनें” दबाओ।'
+const noHindiVoice = 'फ़ोन में हिन्दी आवाज़ नहीं मिली। “फिर से सुनें” दबाओ।'
+const deviceTimeout = 'आवाज़ शुरू होने में देर हुई। “फिर से सुनें” दबाओ।'
 
 function words(segments) {
   return segments.map(segment => segment[0].transcript).join(' ')
@@ -186,18 +183,18 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  function speak(text, { mode = 'openai', recording = null, hearing = false } = {}) {
+  function speak(text, kind = 'fixed') {
     if (!text) return
     if (session) cancelListening()
     cancelSpeech()
-    const paperText = text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस')
-    const clip = findPromptClip(text) || (paperText !== text && findPromptClip(paperText) === 'paper' ? 'paper' : null)
-    const hearingFallback = hearing && !clip && findPromptClip(text, true)
+    const paperText = kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
+    const clip = kind === 'tutor' ? null : findPromptClip(paperText)
+    const hearingFallback = kind === 'hearing' && !clip && findPromptClip(text, true)
 
-    function playClip(url, onFailure) {
+    function playBundled(name, onFailure) {
       let player
       try {
-        player = new browser.Audio(url)
+        player = new browser.Audio((import.meta.env?.BASE_URL || '/') + 'audio/' + name + '.mp3')
       } catch { return onFailure() }
       audio = player
       player.onplaying = () => { if (audio === player) callbacks.onSpeaking?.(true) }
@@ -214,11 +211,7 @@ export function createVoice(callbacks = {}, browser = window) {
       try { player.play().catch(player.onerror) } catch { player.onerror() }
     }
 
-    function playBundled(name, onFailure) {
-      playClip((import.meta.env?.BASE_URL || '/') + 'audio/' + name + '.mp3', onFailure)
-    }
-
-    function speakText(onFailure = reason => callbacks.onSpeechError?.(clip ? noAudio : reason)) {
+    function speakText(onFailure = reason => callbacks.onSpeechError?.(reason)) {
       const hindi = hindiVoice()
       if (!hindi || !browser.SpeechSynthesisUtterance) return onFailure(noHindiVoice)
       let next
@@ -227,7 +220,7 @@ export function createVoice(callbacks = {}, browser = window) {
         next.lang = 'hi-IN'
         next.rate = 0.92
         next.voice = hindi
-      } catch { return onFailure(deviceFailure) }
+      } catch { return onFailure(noAudio) }
       utterance = next
       next.onstart = () => {
         if (utterance !== next) return
@@ -243,7 +236,7 @@ export function createVoice(callbacks = {}, browser = window) {
       next.onerror = () => {
         if (utterance !== next) return
         next.onend()
-        onFailure(deviceFailure)
+        onFailure(noAudio)
       }
       speechDeadline = setTimeout(() => {
         if (utterance !== next) return
@@ -256,10 +249,7 @@ export function createVoice(callbacks = {}, browser = window) {
 
     if (clip) return playBundled(clip, () => speakText())
     if (hearingFallback) return speakText(() => playBundled(hearingFallback, () => callbacks.onSpeechError?.(noAudio)))
-    if (mode === 'device') return speakText()
-    if (typeof recording !== 'string' || !recording) return callbacks.onSpeechError?.(noRecording)
-    if (!browser.Audio) return callbacks.onSpeechError?.(recordingFailure)
-    playClip('data:audio/mpeg;base64,' + recording, () => callbacks.onSpeechError?.(recordingFailure))
+    speakText()
   }
 
   function onHidden() {

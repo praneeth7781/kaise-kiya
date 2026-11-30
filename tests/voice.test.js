@@ -156,22 +156,20 @@ function makePlayers() {
   return {Audio, players}
 }
 
-test('fixed lesson and hearing prompts use their bundled clips in either voice mode', async () => {
+test('fixed lesson and hearing prompts use their bundled clips', async () => {
   const {Audio, players} = makePlayers()
   const {voice, spoken, speechErrors} = harness({Audio})
-  for (const mode of ['openai', 'device']) {
-    for (const [prompt, file, hearing] of [
-      ['आम अड़तालीस रुपये किलो हैं। तीन किलो आम के कितने रुपये होंगे?', 'mango-question'],
-      ['कैसे किया?', 'how'],
-      ['एक संख्या साफ़ नहीं सुनाई दी। वह संख्या फिर कहो।', 'unclear-number', true],
-      ['चार गुणा उनतालीस। अपनी कॉपी में हल करो।', 'paper'],
-      ['शाबाश! आज का अभ्यास पूरा हुआ।', 'finished'],
-    ]) {
-      voice.speak(prompt, {mode, recording: 'unused', hearing})
-      const player = players.at(-1)
-      assert.equal(player.src, '/audio/' + file + '.mp3')
-      player.onended()
-    }
+  for (const [prompt, file, kind] of [
+    ['आम अड़तालीस रुपये किलो हैं। तीन किलो आम के कितने रुपये होंगे?', 'mango-question'],
+    ['कैसे किया?', 'how'],
+    ['एक संख्या साफ़ नहीं सुनाई दी। वह संख्या फिर कहो।', 'unclear-number', 'hearing'],
+    ['चार गुणा उनतालीस। अपनी कॉपी में हल करो।', 'paper'],
+    ['शाबाश! आज का अभ्यास पूरा हुआ।', 'finished'],
+  ]) {
+    voice.speak(prompt, kind)
+    const player = players.at(-1)
+    assert.equal(player.src, '/audio/' + file + '.mp3')
+    player.onended()
   }
   assert.deepEqual(spoken, [])
   assert.deepEqual(speechErrors, [])
@@ -184,19 +182,17 @@ test('fixed lesson and hearing prompts use their bundled clips in either voice m
 
 const quotedNumber = 'एक संख्या साफ़ नहीं सुनाई दी। “दो” की जगह कौन सी संख्या कही थी?'
 
-test('hearing confirmations read the uncertain number in both modes and ignore stale speech errors', () => {
+test('hearing confirmations read the uncertain number and ignore stale speech errors', () => {
   const {Audio, players} = makePlayers()
   const {voice, spoken, speechErrors} = harness({Audio})
-  for (const mode of ['openai', 'device']) {
-    voice.speak(quotedNumber, {mode, hearing: true, recording: 'unused'})
-    const current = spoken.at(-1)
-    assert.equal(current.text, quotedNumber)
-    assert.equal(current.voice.lang, 'hi-IN')
-    current.onstart()
-    voice.cancelSpeech()
-    current.onerror()
-  }
-  assert.equal(spoken.length, 2)
+  voice.speak(quotedNumber, 'hearing')
+  const current = spoken[0]
+  assert.equal(current.text, quotedNumber)
+  assert.equal(current.voice.lang, 'hi-IN')
+  current.onstart()
+  voice.cancelSpeech()
+  current.onerror()
+  assert.equal(spoken.length, 1)
   assert.deepEqual(players, [])
   assert.deepEqual(speechErrors, [])
   voice.destroy()
@@ -207,7 +203,7 @@ test('a missing, failed or stalled Hindi voice falls back once for a quoted hear
   for (const failure of ['missing', 'error', 'timeout']) {
     const {Audio, players} = makePlayers()
     const state = harness(failure === 'missing' ? {Audio, speechSynthesis: null} : {Audio})
-    state.voice.speak(quotedNumber, {hearing: true})
+    state.voice.speak(quotedNumber, 'hearing')
     if (failure === 'error') state.spoken[0].onerror()
     if (failure === 'timeout') t.mock.timers.tick(2201)
     const fallback = players[0]
@@ -217,6 +213,7 @@ test('a missing, failed or stalled Hindi voice falls back once for a quoted hear
     fallback.onerror()
     fallback.onerror()
     assert.equal(state.speechErrors.length, 1)
+    assert.match(state.speechErrors[0], /फिर से सुनें/)
     assert.equal(state.spoken.length, failure === 'missing' ? 0 : 1)
     assert.equal(players.length, 1)
     state.voice.destroy()
@@ -234,80 +231,73 @@ test('a failed fixed recording falls back to a Hindi device voice once', () => {
   assert.deepEqual(spoken.map(u => u.text), [prompt])
   spoken[0].onerror()
   assert.equal(speechErrors.length, 1)
+  assert.match(speechErrors[0], /फिर से सुनें/)
   assert.equal(players.length, 1)
   voice.destroy()
 })
 
-test('the same tutor reply switches from its recording to verbatim Hindi TTS and back', () => {
+test('replay tries the same complete tutor reply after failure and ignores stale callbacks', () => {
   const {Audio, players} = makePlayers()
   const state = harness({Audio})
   const {voice, spoken, speechErrors, playback} = state
   const text = 'तुमने “एक और forty-eight” कहा। 4 × 39 से यह कैसे अलग है?'
-  const recording = 'SUQzBAAAAAA='
-  voice.speak(text, {mode: 'openai', recording})
-  assert.equal(players[0].src, 'data:audio/mpeg;base64,' + recording)
-  voice.speak(text, {mode: 'device', recording})
-  assert.equal(players[0].paused, true)
-  assert.equal(players.length, 1)
-  assert.equal(spoken.length, 1)
-  const native = spoken[0]
-  assert.equal(native.text, text)
-  assert.equal(native.lang, 'hi-IN')
-  assert.equal(native.voice.lang, 'hi-IN')
-  native.onstart()
-  players[0].onerror()
-  assert.equal(playback.at(-1), true)
-  voice.speak(text, {mode: 'openai', recording})
-  assert.equal(state.synthesisCancels, 1)
-  assert.equal(players[1].src, players[0].src)
-  native.onerror()
-  native.onend()
+  voice.speak(text, 'tutor')
+  const first = spoken[0]
+  first.onerror()
+  assert.match(speechErrors[0], /फिर से सुनें/)
+  voice.speak(text, 'tutor')
+  assert.deepEqual(spoken.map(reply => reply.text), [text, text])
+  const replay = spoken[1]
+  assert.equal(replay.voice.lang, 'hi-IN')
+  replay.onstart()
+  first.onerror()
+  first.onend()
   assert.equal(playback.at(-1), true)
   voice.start()
-  assert.equal(players[1].paused, true)
+  assert.equal(state.synthesisCancels, 1)
   assert.equal(playback.at(-1), false)
-  players[1].onerror()
-  assert.equal(spoken.length, 1)
-  assert.deepEqual(speechErrors, [])
+  replay.onerror()
+  assert.equal(speechErrors.length, 1)
+  assert.deepEqual(players, [])
   voice.destroy()
 })
 
-test('unavailable or failed OpenAI recordings suggest Device without switching modes', () => {
+test('a generated reply matching a fixed recording uses Hindi synthesis for playback and replay', () => {
   const {Audio, players} = makePlayers()
   const {voice, spoken, speechErrors} = harness({Audio})
-  const text = 'बाकी तीन आमों की कीमत जोड़ने का तुम्हारा तरीका क्या है?'
-  voice.speak(text, {mode: 'openai'})
-  assert.match(speechErrors[0], /OpenAI रिकॉर्डिंग उपलब्ध नहीं.*डिवाइस/)
-  voice.speak(text, {mode: 'openai', recording: 'audio'})
-  const player = players.at(-1)
-  player.onerror()
-  player.onerror()
-  assert.equal(speechErrors.length, 2)
-  assert.match(speechErrors[1], /OpenAI रिकॉर्डिंग नहीं चल पाई.*डिवाइस/)
-  assert.deepEqual(spoken, [])
+  const text = '96 में 48 जोड़ने पर कितना होता है?'
+  voice.speak(text, 'fixed')
+  assert.equal(players[0].src, '/audio/retry-add-numbers.mp3')
+  voice.speak(text, 'tutor')
+  assert.equal(players[0].paused, true)
+  players[0].onerror()
+  spoken[0].onend()
+  voice.speak(text, 'tutor')
+  assert.deepEqual(spoken.map(reply => reply.text), [text, text])
+  assert.equal(players.length, 1)
+  assert.deepEqual(speechErrors, [])
   voice.destroy()
 })
 
 test('Device reports an absent Hindi voice, synthesis failure, and startup timeout distinctly', t => {
   t.mock.timers.enable({apis: ['setTimeout']})
   const text = 'तुमने दो किलो के बाद एक और किलो कैसे गिना?'
-  const options = {mode: 'device', recording: 'must-be-ignored'}
   const {Audio, players} = makePlayers()
   const noHindi = harness({Audio, speechSynthesis: {getVoices: () => [{lang:'en-US'}], speak: () => assert.fail('wrong language')}})
-  noHindi.voice.speak(text, options)
-  assert.match(noHindi.speechErrors[0], /हिन्दी आवाज़ उपलब्ध नहीं/)
+  noHindi.voice.speak(text, 'tutor')
+  assert.match(noHindi.speechErrors[0], /हिन्दी आवाज़ नहीं मिली.*फिर से सुनें/)
   noHindi.voice.destroy()
   const state = harness({Audio})
   const {voice, spoken, speechErrors} = state
-  voice.speak(text, options)
+  voice.speak(text, 'tutor')
   spoken[0].onerror()
-  assert.match(speechErrors[0], /डिवाइस की हिन्दी आवाज़ नहीं चल पाई/)
-  voice.speak(text, options)
+  assert.match(speechErrors[0], /आवाज़ नहीं चल पाई.*फिर से सुनें/)
+  voice.speak(text, 'tutor')
   t.mock.timers.tick(2201)
-  assert.match(speechErrors[1], /हिन्दी आवाज़ समय पर शुरू नहीं हुई/)
+  assert.match(speechErrors[1], /आवाज़ शुरू होने में देर हुई.*फिर से सुनें/)
   assert.equal(state.synthesisCancels, 1)
   spoken[1].onerror()
-  voice.speak(text, options)
+  voice.speak(text, 'tutor')
   voice.cancelSpeech()
   t.mock.timers.tick(2201)
   spoken[2].onerror()
