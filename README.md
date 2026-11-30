@@ -57,7 +57,7 @@ npm start
 
 ## Deploy on Vercel
 
-Connect the private GitHub repository with the Vite preset. The Node function at `/api/interpret` reads `OPENAI_API_KEY` from a production secret and `OPENAI_MODEL` from production configuration.
+Connect the GitHub repository with the Vite preset. The Node function at `/api/interpret` reads `OPENAI_API_KEY` from a production secret and `OPENAI_MODEL` from production configuration.
 
 From the linked project, run `sh scripts/stage-vercel-rate-limit.sh`, review `vercel firewall diff`, then publish with `vercel firewall publish --confirm-name kaise-kiya`. The rule limits each IP to 20 interpretation requests per minute per Vercel region. Verify that repeated invalid JSON-object submissions return HTTP 429 before sharing the deployment.
 
