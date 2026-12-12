@@ -6,16 +6,16 @@ import { methods } from './coaching.js'
 const storageKey = 'kaise-kiya.books.v1'
 export const learners = ['सूरज', 'तारा', 'पत्ता']
 
-export function loadBooks() {
+export function loadBooks(cached) {
   const initial = { active: 0, muted: false, autoStop: true, books: learners.map(() => ({ saved: null, history: [] })) }
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey))
+    const data = cached || JSON.parse(localStorage.getItem(storageKey))
     if (!learners[data?.active] || data.books?.length !== learners.length) return initial
     for (const book of data.books) {
       if (!validRun(book.saved)) book.saved = null
       book.history = book.history.filter(entry => entry.attempts.length === 3 &&
         entry.attempts.every(a => validLesson(a.lesson) && Array.isArray(a.equations)))
-      if (!book.progress) book.progress = book.history.reduceRight(addPractice, {})
+      if (!book.progress && book.history.length) book.progress = book.history.reduceRight(addPractice, {})
     }
     return data
   } catch {

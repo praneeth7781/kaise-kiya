@@ -15,7 +15,9 @@ import {
   activeLesson, changeMethod, currentPrompt, giveHint, nextStage, phases,
   startRun, takeTurn, visibleRows
 } from './practice.js'
-import { loadBooks, saveBooks, recommendation, recordRun, recordTeaching, spokenStory } from './workbook.js'
+import { useFamily } from './useFamily.js'
+import { FamilyPanel, familyTitle } from './Family.jsx'
+import { recommendation, recordRun, recordTeaching, spokenStory } from './workbook.js'
 import { Avatar, Books, Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Chiku, MethodBook, Neighbourhood, Teaching } from './Neighbourhood.jsx'
 import { startTeaching, teachingPrompt, teachTurn, interpretTeaching } from './teaching.js'
@@ -34,7 +36,7 @@ function Wave({ flip }) {
   </div>
 }
 
-function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install }) {
+function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn }) {
   const ui = useCopy()
   const { saved } = book
   const next = recommendation(book)
@@ -71,6 +73,9 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
       <small>{ui.intro}</small>
       {install && <button className="listen-link install-app" onClick={install}><Download size={17} />{ui.install}</button>}
       <MethodBook book={book} teach={teach} />
+      <button className="listen-link parent-login" onClick={parent}>
+        {signedIn ? familyTitle(ui.language) : ui.language === 'en' ? 'Parent sign in' : 'माता-पिता साइन इन करें'}
+      </button>
     </div>
   </section>
 }
@@ -93,7 +98,12 @@ function NumberPad({ draft, setDraft, submit }) {
 }
 
 function App() {
-  const [data, setData] = useState(loadBooks)
+  const family = useFamily()
+  return <Practice key={family.epoch} family={family} />
+}
+
+function Practice({ family }) {
+  const { data, setData, online, storageError } = family
   const language = data.language === 'en' ? 'en' : 'hi'
   const otherLanguage = language === 'hi' ? 'en' : 'hi'
   const ui = copy[language]
@@ -104,7 +114,6 @@ function App() {
   const install = useInstall(showDialog)
   const [game, setGame] = useState(null)
   const [custom, setCustom] = useState(null)
-  const [storageError, setStorageError] = useState(false)
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -117,7 +126,6 @@ function App() {
   const [slow, setSlow] = useState(false)
   const [failed, setFailed] = useState(null)
   const [reading, setReading] = useState(-1)
-  const [online, setOnline] = useState(navigator.onLine)
   const request = useRef(null)
   const voice = useRef(null)
   const submitRef = useRef(null)
@@ -139,10 +147,6 @@ function App() {
   const mood = listening ? 'listening' : busy ? 'thinking' : ready ? 'happy' :
     unsure || micError || failed ? 'curious' : speaking ? 'talking' : 'hello'
   const MicIcon = busy ? LoaderCircle : listening ? Square : Mic
-
-  useEffect(() => {
-    setStorageError(!saveBooks(data))
-  }, [data])
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -171,16 +175,7 @@ function App() {
     return () => audio.destroy()
   }, [language, ui])
 
-  useEffect(() => {
-    const checkNetwork = () => setOnline(navigator.onLine)
-    window.addEventListener('online', checkNetwork)
-    window.addEventListener('offline', checkNetwork)
-    return () => {
-      request.current?.abort()
-      window.removeEventListener('online', checkNetwork)
-      window.removeEventListener('offline', checkNetwork)
-    }
-  }, [])
+  useEffect(() => () => request.current?.abort(), [])
 
   function stopAudio() {
     setReading(-1)
@@ -460,6 +455,10 @@ function App() {
     <main className="page">
       {storageError && <p className="error">{ui.storageError}</p>}
       {!online && <p className="error">{ui.offline}</p>}
+      {family.id && ['expired','conflict','failed'].includes(family.status) &&
+        <button className="error" disabled={busy} onClick={() => showDialog('family')}>
+          {language === 'en' ? 'Sync paused · Review family notebooks' : 'सिंक रुका है · परिवार की कॉपियाँ देखें'}
+        </button>}
       {done ? <>
         <Summary attempts={run.attempts} another={advance} home={() => goHome()}>
           <MethodBook book={book} teach={teach} />
@@ -469,6 +468,7 @@ function App() {
       </> : <>
         {!run ? <StoryPicker story={story} choose={value => { stopAudio(); setStory(value) }}
           customise={() => showDialog('custom')} begin={() => book.saved ? showDialog('replace') : begin(story)}
+          parent={() => showDialog('family')} signedIn={!!family.id}
           book={book} resume={resume} listen={() => say(question, 'fixed', true)} speaking={speaking} teach={teach}
           install={install && (() => { stopAudio(); install() })} /> :
           <section className="workspace">
@@ -538,10 +538,10 @@ function App() {
       </>}
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
-    {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, methods: ui.methodTitle, teach: ui.teach,
+    {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, family: familyTitle(language), methods: ui.methodTitle, teach: ui.teach,
       iosInstall: ui.install, browserInstall: ui.install,
       erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
-      close={() => showDialog(null)}>
+      close={() => { if (family.status !== 'busy') showDialog(null) }}>
       {dialog === 'iosInstall' && <div className="install-help">
         <img src="/icons/apple-touch-icon.png" width="66" height="66" alt="Chiku" />
         <p><Share size={19} />{ui.installShare}</p>
@@ -557,7 +557,8 @@ function App() {
         {micError && <p className="error" role="alert">{micError}</p>}
         {!listening && !busy && <NumberPad draft={draft} setDraft={setDraft} submit={submit} />}
       </Teaching>}
-      {dialog === 'books' && <Books data={data} switchBook={selectBook} erase={() => showDialog('erase')}
+      {dialog === 'family' && <FamilyPanel family={family} back={() => showDialog('books')} />}
+      {dialog === 'books' && <Books data={data} family={family} openFamily={() => showDialog('family')} switchBook={selectBook} erase={() => showDialog('erase')}
         toggleAuto={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} />}
       {dialog === 'custom' && <>
         <p className="muted">{ui.storyExample}</p>
@@ -581,7 +582,9 @@ function App() {
           <button className="method-choice" key={id} onClick={() => { resetControls(); apply(changeMethod(run, id)) }}>{label}<ArrowRight size={18} /></button>)}
       </>}
       {['erase', 'replace', 'restart'].includes(dialog) && <>
-        <p>{dialog === 'erase' ? ui.eraseBody :
+        <p>{dialog === 'erase' ? (family.id
+          ? (language === 'en' ? 'Syncing will clear this family notebook on every device.' : 'सिंक करने पर यह कॉपी सभी डिवाइस से मिट जाएगी।')
+          : ui.eraseBody) :
           dialog === 'replace' ? ui.replaceBody : ui.restartBody}</p>
         <div className="actions">
           <button className="button secondary" onClick={() => showDialog(null)}>{ui.back}</button>

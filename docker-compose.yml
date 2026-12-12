@@ -6,3 +6,4 @@ services:
     environment:
       - OPENAI_API_KEY
       - OPENAI_MODEL
+      - FAMILY_DATABASE_URL

@@ -1,16 +1,7 @@
+import { reply, readJson } from './http.js'
 import { validTutorRequest } from './tutorSchema.js'
 import { tutorTurn } from './tutor.js'
 import { extract, validExtraction } from './extract.js'
-
-function reply(response, status, body) {
-  if (response.destroyed || response.writableEnded) return
-  response.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff'
-  })
-  response.end(JSON.stringify(body))
-}
 
 export function createInterpretMiddleware({
   apiKey,
@@ -49,21 +40,9 @@ export function createInterpretMiddleware({
     try {
       let body
       try {
-        if ('body' in request) {
-          body = request.body
-          if (Buffer.byteLength(JSON.stringify(body)) > maxBytes) return fail(413, 'request_too_large')
-        } else {
-          const chunks = []
-          let length = 0
-          for await (const chunk of request) {
-            length += chunk.length
-            if (length > maxBytes) return fail(413, 'request_too_large')
-            chunks.push(chunk)
-          }
-          body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-        }
-      } catch {
-        return fail(400, 'invalid_request')
+        body = await readJson(request, maxBytes)
+      } catch (error) {
+        return error.status === 413 ? fail(413, 'request_too_large') : fail(400, 'invalid_request')
       }
       if (!(task ? validExtraction(task, body) : validTutorRequest(body))) return fail(400, 'invalid_request')
       deadline = setTimeout(() => controller.abort(), timeoutMs)

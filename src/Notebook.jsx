@@ -1,3 +1,4 @@
+import { FamilyLink } from './Family.jsx'
 import React, { useEffect, useRef } from 'react'
 import {
   ArrowRight, Bus, Check, CheckCheck, ChevronRight, Headphones, Leaf,
@@ -189,7 +190,7 @@ export function Dialog({ title, close, children }) {
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={close} onClick={e => { if (e.target === ref.current) close() }}>
+  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); close() }} onClick={e => { if (e.target === ref.current) close() }}>
     <div className="sheet">
       <div className="row-heading"><h2 id="dialog-title">{title}</h2>
         <button className="icon-button" aria-label={ui.close} onClick={close}><X size={21} /></button>
@@ -199,15 +200,16 @@ export function Dialog({ title, close, children }) {
   </dialog>
 }
 
-export function Books({ data, switchBook, erase, toggleAuto }) {
+export function Books({ data, family, openFamily, switchBook, erase, toggleAuto }) {
   const ui = useCopy()
   const book = data.books[data.active]
   const independent = book.history.filter(entry => !entry.attempts[2].hints && !entry.attempts[2].assisted).length
   return <>
     <div className="profiles">{ui.learners.map((name, i) => <button key={name} aria-pressed={data.active === i}
       onClick={() => switchBook(i)}><Avatar index={i} />{name}</button>)}</div>
-    <p className="muted">{ui.notebookIntro}</p>
+    {!family.id && <p className="muted">{ui.notebookIntro}</p>}
     <label className="auto"><input type="checkbox" checked={data.autoStop} onChange={toggleAuto} />{ui.autoStop}</label>
+    <FamilyLink family={family} open={openFamily} />
     <h3>{ui.past}</h3>
     {!!book.history.length && <p className="muted">{ui.record(independent, book.history.length)}</p>}
     {!book.history.length && <p className="muted">{ui.empty}</p>}

@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { createFamilyMiddleware } from './server/family.js'
 import { createInterpretMiddleware } from './server/interpret.js'
 
 const offline = {
@@ -26,8 +27,9 @@ const offline = {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), ['OPENAI_API_KEY', 'OPENAI_MODEL'])
+  const env = loadEnv(mode, process.cwd(), ['OPENAI_API_KEY', 'OPENAI_MODEL', 'FAMILY_DATABASE_URL'])
   function install(server) {
+    server.middlewares.use(createFamilyMiddleware(env.FAMILY_DATABASE_URL))
     server.middlewares.use(createInterpretMiddleware({ apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || undefined }))
   }
   return { plugins: [offline, { name: 'lesson-interpreter', configureServer: install, configurePreviewServer: install }] }

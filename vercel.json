@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/family.js": {
+      "regions": ["bom1"],
+      "includeFiles": "server/supabase-ca.crt"
+    }
+  }
+}

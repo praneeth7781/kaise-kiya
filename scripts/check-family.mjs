@@ -1,0 +1,115 @@
+import { randomBytes } from 'node:crypto'
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const url = process.argv[2] || 'http://127.0.0.1:5184/'
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const cache = 'kaise-kiya.family.v1'
+const guest = 'kaise-kiya.books.v1'
+const get = (page, name) => page.evaluate(k => JSON.parse(localStorage.getItem(k)), name)
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
+const notebooks = page => page.locator('.my-book').click()
+const family = page => page.locator('.family-link').click()
+const close = page => page.locator('.icon-button').click()
+const seen = (page, selector) => page.locator(selector).first().waitFor()
+const sync = (page, min) => page.waitForFunction(([cache, min]) => {
+  const state = JSON.parse(localStorage.getItem(cache))
+  return state && !state.dirty && state.revision >= min
+}, [cache, min])
+const screenshot = (page, name) => process.env.CHECK_SCREENSHOTS &&
+  page.screenshot({ path: process.env.CHECK_SCREENSHOTS + '/kk-' + name + '.png' })
+const errors = []
+async function phone() {
+  const page = await browser.newPage({ viewport:{ width:375, height:750 } })
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('response', res => {
+    if (res.url().includes('/api/family')) console.log(res.request().postDataJSON()?.action || 'config', res.status())
+  })
+  await page.goto(url, { waitUntil:'networkidle' })
+  return page
+}
+const username = 'demo_' + randomBytes(9).toString('hex')
+const password = randomBytes(18).toString('hex')
+async function fill(page) {
+  await page.locator('[name=username]').fill(username)
+  await page.locator('[name=password]').fill(password)
+}
+let id, first
+try {
+  first = await phone()
+  await notebooks(first)
+  await screenshot(first,'hi')
+  await family(first)
+  await click(first,'परिवार का खाता बनाएँ')
+  await seen(first,'[name=password]')
+  await screenshot(first,'signup-hi')
+  await close(first)
+  await first.locator('.language-toggle').click()
+  await first.locator('.sound-toggle').click()
+  await first.locator('.start').click()
+  await first.locator('.entry input').fill('48+48+48=144')
+  await first.locator('.number-pad .primary').click()
+  await first.locator('.advance').click()
+  await seen(first,'.working-line')
+  await notebooks(first)
+  await family(first)
+  await click(first,'Create family account')
+  await screenshot(first,'signup')
+  await fill(first)
+  await click(first,'Create family account')
+  await sync(first,1)
+  id = (await get(first,cache)).id
+  assert.ok(!JSON.stringify(await get(first,cache)).includes(password))
+  const second = await phone()
+  await second.locator('.language-toggle').click()
+  const before = await get(second,guest)
+  await click(second,'Parent sign in')
+  await fill(second)
+  await click(second,'Sign in')
+  await sync(second,1)
+  await seen(second,'.working-line')
+  assert.match(await second.locator('.working-line').innerText(),/39\s*\+\s*39/)
+  console.log('Restored a guided lesson on a separate device')
+  await second.context().setOffline(true)
+  await notebooks(second)
+  await second.locator('.auto input').click()
+  await close(second)
+  await second.reload({waitUntil:'domcontentloaded'})
+  await seen(second,'.working-line')
+  assert.equal((await get(second,cache)).dirty,true)
+  await second.context().setOffline(false)
+  await sync(second,2)
+  console.log('Offline edit persisted across reload and synced after reconnect')
+  await notebooks(first)
+  await first.locator('.profiles button').nth(1).click()
+  await seen(first,'.page > button.error')
+  await first.locator('.page > button.error').click()
+  await screenshot(first,'conflict')
+  await click(first,'Use cloud notebooks')
+  await sync(first,2)
+  assert.equal((await get(first,cache)).data.active,0)
+  await notebooks(second)
+  await family(second)
+  await click(second,'Sign out')
+  await click(second,'Sign out on this device')
+  await second.waitForFunction(k => !localStorage.getItem(k),cache)
+  assert.deepEqual(await get(second,guest),before)
+  await notebooks(first)
+  await family(first)
+  await click(first,'Delete family account')
+  await first.locator('[name=password]').fill(password)
+  await click(first,'Permanently delete')
+  await first.waitForFunction(k => !localStorage.getItem(k),cache)
+  id = null
+  assert.deepEqual(errors,[])
+  console.log('Conflict choice, guest separation, sign-out and account deletion passed')
+} finally {
+  if (first) {
+    id ||= (await get(first,cache))?.id
+    if (id) await first.request.post(new URL('/api/family',url).href, {
+      headers: { origin:new URL(url).origin }, data: { action:'delete',id,username,password }
+    })
+  }
+  await browser.close()
+}
