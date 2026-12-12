@@ -110,6 +110,11 @@ mark { color: inherit; font-weight: 750; background: linear-gradient(178deg, tra
 .start-area, .voice-panel { text-align: center; align-self: center; }
 .start-area p { font: 620 1.4rem/1.45 var(--display); text-wrap: balance; }
 .start-area .button { font-size: 1.15rem; min-height: 56px; }
+.install-app { justify-self: center; }
+.install-help { display: grid; gap: 15px; }
+.install-help img { border-radius: 15px; justify-self: center; }
+.install-help p { display: flex; align-items: baseline; gap: 12px; }
+.install-help svg { align-self: start; margin-top: 3px; color: var(--accent); }
 .resume { text-align: left; justify-content: space-between; }
 .resume small { display: block; color: inherit; margin-top: 6px; font-weight: 500; }
 

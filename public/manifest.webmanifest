@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Kaise Kiya?",
+  "short_name": "Kaise Kiya?",
+  "lang": "hi-IN",
+  "description": "चीकू के साथ हिंदी या अंग्रेज़ी में बोलकर गणित का अभ्यास करो।",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#f0f4fb",
+  "background_color": "#f0f4fb",
+  "categories": ["education"],
+  "icons": [
+    { "src": "/icons/chiku-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icons/chiku-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/icons/chiku-maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

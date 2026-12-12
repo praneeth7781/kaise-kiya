@@ -17,6 +17,12 @@ The neighbourhood keeps all three places open. The next question uses the last m
 
 For photos, choose an image cropped to the arithmetic with no names or faces. The browser resizes it and re-encodes it as JPEG. Only **Read photo** sends the image to the configured OpenAI model with `store: false`. Review the editable transcription before confirming. The app checks arithmetic locally and keeps photos and transcribed lines out of saved notebooks. A model with image input is required for this optional feature. Unclear photos can be skipped.
 
+## Install on a phone
+
+Open [Kaise Kiya](https://kaise-kiya.vercel.app/) online. In Chrome on Android, tap **Install app** on the practice home screen when offered. On iPhone, open the site in Safari, tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if shown and tap **Add**.
+
+Launch from the Chiku icon once while online. Guided maths and saved practice work offline on that device. Sol explanations and photo transcription require a connection. Speech recognition depends on the browser.
+
 ## Run with Docker
 
 ```sh
@@ -69,6 +75,8 @@ npm start
 ```
 
 `npm start` serves the app and its API at `127.0.0.1:5184`. Set `HOST` and `PORT` to change the address.
+
+With Chrome installed, run `node scripts/check-pwa.mjs` against that server or pass the deployed URL as an argument. It uses a temporary browser profile to check installability, offline icons and lesson resumption. Run `node scripts/export-icons.mjs` to regenerate the app icons after changing Chiku.
 
 With the app running locally and a tutor key configured, `npm run check:lessons` exercises 20 simulated transcripts, including 10 correct and 10 incorrect or incomplete explanations. It can make billable requests. It checks the decision to advance or ask for more work. It does not test microphone recognition or learning outcomes.
 

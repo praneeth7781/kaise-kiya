@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, ChevronDown, CircleHelp, Delete, Dices,
-  Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
-  Send, Square, Volume2, VolumeX, X
+  Download, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
+  Send, Share, Square, SquarePlus, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
@@ -21,6 +21,7 @@ import { Chiku, MethodBook, Neighbourhood, Teaching } from './Neighbourhood.jsx'
 import { startTeaching, teachingPrompt, teachTurn, interpretTeaching } from './teaching.js'
 import { inviteNotation, notationTurn } from './notation.js'
 import { PaperCheck } from './PaperCheck.jsx'
+import { useInstall } from './useInstall.js'
 import { copy, CopyContext, useCopy } from './copy.js'
 import './style.css'
 import './neighbourhood.css'
@@ -33,7 +34,7 @@ function Wave({ flip }) {
   </div>
 }
 
-function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach }) {
+function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install }) {
   const ui = useCopy()
   const { saved } = book
   const next = recommendation(book)
@@ -68,6 +69,7 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
         <Play size={18} fill="currentColor" />{saved ? ui.newPractice : ui.start}
       </button>
       <small>{ui.intro}</small>
+      {install && <button className="listen-link install-app" onClick={install}><Download size={17} />{ui.install}</button>}
       <MethodBook book={book} teach={teach} />
     </div>
   </section>
@@ -99,6 +101,7 @@ function App() {
   const [story, setStory] = useState(() => recommendation(book).story)
   const [run, setRun] = useState(() => book.saved)
   const [dialog, setDialog] = useState(null)
+  const install = useInstall(showDialog)
   const [game, setGame] = useState(null)
   const [custom, setCustom] = useState(null)
   const [storageError, setStorageError] = useState(false)
@@ -466,7 +469,8 @@ function App() {
       </> : <>
         {!run ? <StoryPicker story={story} choose={value => { stopAudio(); setStory(value) }}
           customise={() => showDialog('custom')} begin={() => book.saved ? showDialog('replace') : begin(story)}
-          book={book} resume={resume} listen={() => say(question, 'fixed', true)} speaking={speaking} teach={teach} /> :
+          book={book} resume={resume} listen={() => say(question, 'fixed', true)} speaking={speaking} teach={teach}
+          install={install && (() => { stopAudio(); install() })} /> :
           <section className="workspace">
             <div className="paper">
               <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method}>
@@ -535,8 +539,16 @@ function App() {
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
     {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, methods: ui.methodTitle, teach: ui.teach,
+      iosInstall: ui.install, browserInstall: ui.install,
       erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
       close={() => showDialog(null)}>
+      {dialog === 'iosInstall' && <div className="install-help">
+        <img src="/icons/apple-touch-icon.png" width="66" height="66" alt="Chiku" />
+        <p><Share size={19} />{ui.installShare}</p>
+        <p><SquarePlus size={19} />{ui.installHome}</p>
+        <p><Check size={19} />{ui.installAdd}</p>
+      </div>}
+      {dialog === 'browserInstall' && <p>{ui.installMenu}</p>}
       {dialog === 'teach' && <Teaching game={game} prompt={teachingPrompt(game, language)} busy={busy}
         listening={listening} speaking={speaking} replay={() => say(teachingPrompt(game, language), 'tutor', true)}
         finish={() => showDialog(null)}>

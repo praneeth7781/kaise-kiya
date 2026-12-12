@@ -8,6 +8,7 @@ import { createInterpretMiddleware } from './interpret.js'
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const interpret = createInterpretMiddleware({ apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || undefined })
 const mime = {
+  '.webmanifest': 'application/manifest+json',
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg',
 }
