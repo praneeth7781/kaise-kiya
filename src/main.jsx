@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Calculator, Check, ChevronDown, ChevronRight, CircleHelp, Delete, Dices,
   Download, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
-  NotebookPen, Repeat2, Send, Share, Square, SquarePlus, Volume2, VolumeX, X
+  NotebookPen, Repeat2, Send, Share, Square, SquarePlus, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
@@ -497,14 +497,14 @@ function Practice({ family }) {
   const alreadyShown = run?.coach && (lastTurn === run.coach.rows.at(-1)?.quote || lastTurn === run.coach.wrong?.toString())
   const transcript = failed?.text || (!translating && !alreadyShown && lastTurn)
   const profileLabel = mobile ? ui.profile : ui.myProgress
-  const avatar = <Avatar id={avatarFor(data, data.active)} />
-  const profileIcon = name && !data.avatars?.[data.active] ? <bdi className="initial">{Array.from(name)[0]}</bdi> : avatar
   const backToPractice = <button className={mobile ? 'profile-back' : 'my-book'} disabled={busy} onClick={() => showView('practice')}>
     <ArrowLeft size={19} />{ui.back}
   </button>
   const openProfile = <button className="my-book" aria-label={name ? name + ' · ' + profileLabel : profileLabel}
     disabled={busy} onClick={() => showView('profile')}>
-    {mobile ? profileIcon : <>{avatar}<bdi>{name || ui.myProgress}</bdi><ChevronRight size={15} /></>}
+    {mobile ? <UserRound size={21} aria-hidden /> : <Avatar id={avatarFor(data, data.active)} />}
+    {(!mobile || !run || notebook) && <bdi>{name || profileLabel}</bdi>}
+    {!mobile && <ChevronRight size={15} />}
   </button>
   const inLesson = run && !done && !profile
   const installApp = install && (() => { stopAudio(); install() })

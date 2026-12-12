@@ -15,7 +15,7 @@ The neighbourhood keeps all three places open. The next question uses the last m
 
 ## Learner profiles
 
-On mobile, **My notebook** opens two views. **Methods** lets learners replay their equations or teach Chiku. **Past lessons** shows completed rounds. Tap the learner’s initial or avatar in the top bar for settings and **Switch learner**.
+On mobile, **My notebook** opens two views. **Methods** lets learners replay their equations or teach Chiku. **Past lessons** shows completed rounds. Tap the person icon in the top bar for settings and **Switch learner**. On the home screen it shows **Profile** or the learner’s name.
 
 On desktop, open **My progress** or the learner’s name. On either screen, choose **Edit names** under **Who’s learning?** to set nicknames, or tap the pencil on the large avatar to pick a new one.
 
@@ -27,7 +27,7 @@ For photos, choose an image cropped to the arithmetic with no names or faces. Th
 
 ## Parent sign-in and family sync
 
-Guest practice needs no account. On mobile, tap the learner’s initial or avatar, then **Family sync**. On desktop, select **Parent sign in** or **माता-पिता साइन इन करें**.
+Guest practice needs no account. On mobile, tap the person icon, then **Family sync**. On desktop, select **Parent sign in** or **माता-पिता साइन इन करें**.
 
 - Creating an account copies all three guest profiles into a new family. Choose a parent nickname and a password of at least 8 characters. Save the password somewhere private. You can change it while signed in with your current password. There is no email or phone recovery.
 - Signing in to an existing family loads that family separately. Sign out on a shared device to clear its family cache and return to guest profiles. Device sessions last 30 days. Changing the password revokes other device sessions.
@@ -44,7 +44,7 @@ To exercise database tests, point `FAMILY_TEST_DATABASE_URL` at an isolated data
 
 ## Install on a phone
 
-Open [Kaise Kiya](https://kaise-kiya.vercel.app/) online. In Chrome on Android, tap the learner’s initial or avatar, then **Install app** when offered. On iPhone, open the site in Safari, tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if shown and tap **Add**.
+Open [Kaise Kiya](https://kaise-kiya.vercel.app/) online. In Chrome on Android, tap the person icon, then **Install app** when offered. On iPhone, open the site in Safari, tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if shown and tap **Add**.
 
 Launch from the Chiku icon once while online. Guided maths and saved practice work offline on that device. Sol explanations and photo transcription require a connection. Speech recognition depends on the browser.
 
