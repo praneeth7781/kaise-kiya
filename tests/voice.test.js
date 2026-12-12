@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises'
 import { createVoice } from '../src/voice.js'
 import { promptClips } from '../src/promptClips.js'
 
-function harness(overrides = {}) {
+function harness(overrides = {}, language) {
   const mics = [], submissions = [], errors = [], listening = [], spoken = [], previews = []
   const speechErrors = [], playback = []
   let synthesisCancels = 0
@@ -18,6 +18,7 @@ function harness(overrides = {}) {
     hear(...alternatives) { this.onresult({ results: [alternatives] }) }
   }
   const voice = createVoice({
+    language,
     onListening: value => listening.push(value),
     onInterim: text => previews.push(text),
     onTranscript: (text, details) => submissions.push({ text, ...details }),
@@ -304,4 +305,21 @@ test('Device reports an absent Hindi voice, synthesis failure, and startup timeo
   assert.equal(speechErrors.length, 2)
   assert.deepEqual(players, [])
   voice.destroy()
+})
+
+test('English selects English recognition, playback and errors even with Hindi voices present', () => {
+  const { voice, mics, errors, spoken } = harness({}, 'en')
+  voice.start()
+  assert.equal(mics[0].lang, 'en-IN')
+  mics[0].onerror({ error: 'not-allowed' })
+  assert.match(errors[0].message, /microphone access/)
+  voice.speak('What is double 39?')
+  assert.equal(spoken[0].voice.lang, 'en-US')
+  assert.equal(spoken[0].lang, 'en-US')
+  voice.destroy()
+
+  const missing = harness({ speechSynthesis: { getVoices: () => [{ lang: 'hi-IN' }] } }, 'en')
+  missing.voice.speak('What is double 39?')
+  assert.match(missing.speechErrors[0], /No English voice/)
+  missing.voice.destroy()
 })

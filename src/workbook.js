@@ -51,11 +51,11 @@ export function recommendation(book) {
   return { story: nextStory(last.attempts[0].lesson, round, level), level, round }
 }
 
-export function spokenStory(text, currentItem) {
+export function spokenStory(text, currentItem, language) {
   const item = /टिकट|बस|ticket|bus/i.test(text) ? 'tickets' :
     /कॉप|कापी|कापि|notebook|cop(y|ies)/i.test(text) ? 'notebooks' :
     /आम|mango|aam/i.test(text) ? 'mangoes' : currentItem
-  const numbers = readNumbers(text).map(number => number.value)
+  const numbers = readNumbers(text, language).map(number => number.value)
   const prices = numbers.filter(value => value >= 11 && value <= 99)
   const quantities = numbers.filter(value => value >= 2 && value <= 9)
   if (prices.length !== 1 || quantities.length !== 1) return null

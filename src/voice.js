@@ -1,29 +1,16 @@
 import { readNumbers } from './numbers.js'
 import { findPromptClip } from './promptClips.js'
 
-const micErrors = {
-  'not-allowed': 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
-  'service-not-allowed': 'इस ब्राउज़र में आवाज़ पहचानने की अनुमति नहीं है।',
-  'audio-capture': 'माइक नहीं मिल रहा। माइक जाँचकर फिर कोशिश करें।',
-  'language-not-supported': 'इस फ़ोन पर हिन्दी में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।',
-  network: 'आवाज़ पहचानने के लिए इंटरनेट जाँचें और फिर कोशिश करें।',
-}
-const micRetry = 'आवाज़ साफ़ नहीं सुनाई दी। माइक दबाकर फिर बोलें।'
-const noMic = 'इस पेज पर माइक उपलब्ध नहीं है। आप अपना जवाब लिख सकते हैं।'
-const noAudio = 'आवाज़ नहीं चल पाई। “फिर से सुनें” दबाओ।'
-const noHindiVoice = 'फ़ोन में हिन्दी आवाज़ नहीं मिली। “फिर से सुनें” दबाओ।'
-const deviceTimeout = 'आवाज़ शुरू होने में देर हुई। “फिर से सुनें” दबाओ।'
-
 function words(segments) {
   return segments.map(segment => segment[0].transcript).join(' ')
 }
 
-function recognitionDetails(segments) {
+function recognitionDetails(segments, language) {
   const alternatives = []
   const uncertainNumbers = []
   let offset = 0
   for (const [index, [top, ...others]] of segments.entries()) {
-    const numbers = readNumbers(top.transcript)
+    const numbers = readNumbers(top.transcript, language)
     const contenders = new Map()
     // Confidence belongs to the whole fragment. A short, single-number
     // fragment can be repeated without guessing which word failed in a sentence.
@@ -35,7 +22,7 @@ function recognitionDetails(segments) {
     for (const other of others) {
       // Some engines return 0 for every confidence, including the top match.
       if (top.confidence > 0 && other.confidence > 0 && top.confidence - other.confidence > 0.18) continue
-      const otherNumbers = readNumbers(other.transcript)
+      const otherNumbers = readNumbers(other.transcript, language)
       if (otherNumbers.length !== numbers.length) continue
       const differences = numbers.flatMap((n, i) => n.value === otherNumbers[i].value ? [] : [i])
       if (differences.length !== 1) continue
@@ -54,18 +41,34 @@ function recognitionDetails(segments) {
 }
 
 export function createVoice(callbacks = {}, browser = window) {
+  const language = callbacks.language === 'en' ? 'en' : 'hi'
+  const en = language === 'en'
+  const locale = language + '-IN'
+  const micErrors = {
+    'not-allowed': en ? 'Allow microphone access, then try again.' : 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
+    'service-not-allowed': en ? 'This browser doesn’t allow speech recognition.' : 'इस ब्राउज़र में आवाज़ पहचानने की अनुमति नहीं है।',
+    'audio-capture': en ? 'Check your microphone and try again.' : 'माइक नहीं मिल रहा। माइक जाँचकर फिर कोशिश करें।',
+    'language-not-supported': en ? 'English speech recognition isn’t available on this device.' : 'इस फ़ोन पर हिन्दी में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।',
+    network: en ? 'Check your internet connection and try speaking again.' : 'आवाज़ पहचानने के लिए इंटरनेट जाँचें और फिर कोशिश करें।',
+  }
+  const micRetry = en ? 'I didn’t catch that. Tap the mic and try again.' : 'आवाज़ साफ़ नहीं सुनाई दी। माइक दबाकर फिर बोलें।'
+  const noMic = en ? 'The mic is unavailable. You can type your answer.' : 'इस पेज पर माइक उपलब्ध नहीं है। आप अपना जवाब लिख सकते हैं।'
+  const noAudio = en ? 'Audio couldn’t play. Tap “Listen again”.' : 'आवाज़ नहीं चल पाई। “फिर से सुनें” दबाओ।'
+  const noVoice = en ? 'No English voice found. Enable one on your device and tap “Listen again”.' : 'फ़ोन में हिन्दी आवाज़ नहीं मिली। “फिर से सुनें” दबाओ।'
+  const deviceTimeout = en ? 'Audio took too long to start. Tap “Listen again”.' : 'आवाज़ शुरू होने में देर हुई। “फिर से सुनें” दबाओ।'
   const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
   const supported = Boolean(Recognition) && browser.isSecureContext !== false
   const synthesis = browser.speechSynthesis
-  function hindiVoice() {
+  function deviceVoice() {
     try {
       const voices = synthesis?.getVoices() || []
-      const hindi = voices.filter(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
-      return hindi.find(voice => voice.localService && /^hi[-_]IN$/i.test(voice.lang)) ||
-        hindi.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || hindi[0]
+      const tag = voice => voice.lang.replace('_', '-').toLowerCase()
+      const matches = voices.filter(voice => tag(voice).split('-')[0] === language)
+      const exact = matches.filter(voice => tag(voice) === locale.toLowerCase())
+      return exact.find(voice => voice.localService) || exact[0] || matches[0]
     } catch { return null }
   }
-  hindiVoice() // Begin loading the device's voices before the first tap.
+  deviceVoice() // Begin loading the device's voices before the first tap.
   let session = null
   let retrySegments = []
   let utterance = null
@@ -117,7 +120,7 @@ export function createVoice(callbacks = {}, browser = window) {
   function finish(current) {
     const segments = capture(current)
     release(current)
-    if (segments.length) callbacks.onTranscript?.(words(segments), recognitionDetails(segments))
+    if (segments.length) callbacks.onTranscript?.(words(segments), recognitionDetails(segments, language))
     else callbacks.onError?.(micRetry, '')
   }
 
@@ -125,7 +128,7 @@ export function createVoice(callbacks = {}, browser = window) {
     if (session !== current) return
     const mic = new Recognition()
     current.mic = mic
-    mic.lang = 'hi-IN'
+    mic.lang = locale
     mic.continuous = true
     mic.interimResults = true
     mic.maxAlternatives = 3
@@ -196,9 +199,9 @@ export function createVoice(callbacks = {}, browser = window) {
     if (!text) return
     if (session) cancelListening()
     cancelSpeech()
-    const paperText = kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
-    const clip = kind === 'tutor' ? null : findPromptClip(paperText)
-    const hearingFallback = kind === 'hearing' && !clip && findPromptClip(text, true)
+    const paperText = !en && kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
+    const clip = en || kind === 'tutor' ? null : findPromptClip(paperText)
+    const hearingFallback = !en && kind === 'hearing' && !clip && findPromptClip(text, true)
 
     function playBundled(name, onFailure) {
       let player
@@ -223,14 +226,14 @@ export function createVoice(callbacks = {}, browser = window) {
     }
 
     function speakText(onFailure = reason => callbacks.onSpeechError?.(reason)) {
-      const hindi = hindiVoice()
-      if (!hindi || !browser.SpeechSynthesisUtterance) return onFailure(noHindiVoice)
+      const voice = deviceVoice()
+      if (!voice || !browser.SpeechSynthesisUtterance) return onFailure(noVoice)
       let next
       try {
         next = new browser.SpeechSynthesisUtterance(clip === 'paper' ? paperText : text)
-        next.lang = 'hi-IN'
+        next.lang = voice.lang.replace('_', '-')
         next.rate = 0.92
-        next.voice = hindi
+        next.voice = voice
       } catch { return onFailure(noAudio) }
       utterance = next
       next.onstart = () => {
@@ -269,7 +272,7 @@ export function createVoice(callbacks = {}, browser = window) {
 
   function onHidden() {
     if (!browser.document?.hidden) return
-    if (session) fail(session, 'माइक रुक गया। फिर से माइक दबाकर बोलें।')
+    if (session) fail(session, en ? 'The mic stopped. Tap it to try again.' : 'माइक रुक गया। फिर से माइक दबाकर बोलें।')
     cancelSpeech()
   }
   browser.document?.addEventListener('visibilitychange', onHidden)

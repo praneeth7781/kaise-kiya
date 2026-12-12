@@ -31,6 +31,9 @@ export const tutorSchema = record({
   answer: { anyOf: [record({ quote: text, value: { type: 'number' } }), { type: 'null' }] }
 })
 
+const bilingualSchema = record({ ...tutorSchema.properties, alternatePrompt: text })
+export const schemaFor = language => language ? bilingualSchema : tutorSchema
+
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const only = (value, keys) => object(value) && Object.keys(value).every((key) => keys.includes(key))
 const short = (s, max) => typeof s === 'string' && s.trim().length > 0 && s.length <= max
@@ -38,7 +41,8 @@ const same = (a, b) => a !== null && b !== null && Math.abs(a - b) < 1e-8
 
 export function validTutorRequest(body) {
   if (
-    !only(body, ['context', 'transcript', 'voiceMode', 'wantAudio']) ||
+    !only(body, ['context', 'transcript', 'voiceMode', 'wantAudio', 'language']) ||
+    (Object.hasOwn(body, 'language') && !['hi', 'en'].includes(body.language)) ||
     !short(body.transcript, 4000) ||
     (Object.hasOwn(body, 'voiceMode') && !['openai', 'device'].includes(body.voiceMode)) ||
     (Object.hasOwn(body, 'wantAudio') && typeof body.wantAudio !== 'boolean')
@@ -121,14 +125,21 @@ function checkCompletion(result, steps, checks, ids, lesson) {
   }
 }
 
-export function checkedTurn(result, { transcript, context }, checks) {
+export function checkedTurn(result, { transcript, context, language }, checks) {
   requireTurn(
-    matches(result, tutorSchema) &&
+    matches(result, schemaFor(language)) &&
       result.steps.length <= 32 &&
       short(result.prompt, 1200) &&
       /\p{L}/u.test(result.prompt),
     'Return only the required tutor snapshot, with at most 32 rows and a short prompt.'
   )
+  if (language) {
+    const { prompt, alternatePrompt } = result
+    const [hi, en] = language === 'hi' ? [prompt, alternatePrompt] : [alternatePrompt, prompt]
+    requireTurn(short(alternatePrompt, 1200) && /[a-z]/i.test(en) && !/\p{Script=Devanagari}/u.test(en) &&
+      /\p{Script=Devanagari}/u.test(hi) && (result.ready || /[?？]$/u.test(alternatePrompt.trim())),
+      'Write the same short reply in both requested languages. Use Devanagari for Hindi and Latin script for English. End both with a question when unfinished.')
+  }
   const grounded = groundedQuotes(transcript, context)
   const ids = new Set()
   const steps = result.steps.map((row, index) => {
@@ -257,5 +268,6 @@ export function checkedTurn(result, { transcript, context }, checks) {
     requireTurn(transcript.includes(result.answer.quote), 'Quote the new answer from the current turn.')
   }
   checkCompletion(result, steps, checks, ids, context.lesson)
-  return { prompt: result.prompt, ready: result.ready, steps, answer: result.answer }
+  return { prompt: result.prompt, ...(language && { alternatePrompt: result.alternatePrompt }),
+    ready: result.ready, steps, answer: result.answer }
 }

@@ -24,6 +24,17 @@ export function makeLesson(item, rate, quantity) {
   return { item, rate, quantity, question: questions[item] }
 }
 
+export function questionFor(lesson, language) {
+  if (language !== 'en') return lesson.question
+  const { item, rate, quantity = lesson.kilograms } = lesson
+  return {
+    mangoes: `Mangoes cost ${rate} rupees a kilo. How much do ${quantity} kilos of mangoes cost?`,
+    notebooks: `One notebook costs ${rate} rupees. How much do ${quantity} notebooks cost?`,
+    tickets: `One bus ticket costs ${rate} rupees. How much do ${quantity} tickets cost?`,
+    practice: `${quantity} times ${rate}. Solve it on paper. Tell me your answer and how you got it.`
+  }[item]
+}
+
 export function validLesson(lesson) {
   if (!lesson || typeof lesson !== 'object') return false
   const expected = Object.hasOwn(lesson, 'kilograms') ? lessonContext :

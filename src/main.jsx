@@ -2,27 +2,26 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, BookOpen, Bus, Check, ChevronDown, CircleHelp, Dices, Headphones,
-  Keyboard, Lightbulb, LoaderCircle, Mic, NotebookPen, Pencil, Play, RotateCcw,
+  Keyboard, Languages, Lightbulb, LoaderCircle, Mic, NotebookPen, Pencil, Play, RotateCcw,
   Send, ShoppingBasket, Square, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource-variable/noto-sans-devanagari/wght.css'
-import { makeLesson, stories } from './lesson.js'
+import { makeLesson, questionFor, stories } from './lesson.js'
 import { createVoice } from './voice.js'
 import { methods, spokenEquation, voiceCommand } from './coaching.js'
 import {
   activeLesson, changeMethod, currentPrompt, giveHint, nextStage, phases,
-  phaseTitles, startRun, takeTurn, visibleRows
+  startRun, takeTurn, visibleRows
 } from './practice.js'
 import { loadBooks, saveBooks, recommendation, recordRun, spokenStory } from './workbook.js'
 import { Avatar, Books, Dialog, Journey, ProblemCard, Summary, Working } from './Notebook.jsx'
+import { copy, CopyContext, useCopy } from './copy.js'
 import './style.css'
 
 const storyIcons = { mangoes: ShoppingBasket, notebooks: NotebookPen, tickets: Bus }
 const waveHeights = [5, 11, 17, 10, 24, 35, 19, 27, 12, 7]
-const finishedPrompt = 'शाबाश! आज का अभ्यास पूरा हुआ।'
-const retryPrompt = 'अभी तुम्हारी बात जाँच नहीं पाए। फिर कोशिश करो।'
 
 function Wave({ flip }) {
   return <div aria-hidden className={'wave ' + (flip ? 'flip' : '')}>
@@ -31,6 +30,7 @@ function Wave({ flip }) {
 }
 
 function StoryPicker({ story, choose, customise, begin, saved, resume, listen, round }) {
+  const ui = useCopy()
   function shuffle() {
     const rate = 11 + (story.rate - 11 + 1 + Math.floor(Math.random() * 88)) % 89
     choose(makeLesson(story.item, rate, 2 + Math.floor(Math.random() * 8)))
@@ -40,27 +40,30 @@ function StoryPicker({ story, choose, customise, begin, saved, resume, listen, r
       const Icon = storyIcons[item]
       return <button key={item} aria-pressed={story.item === item}
         onClick={() => choose(makeLesson(item, choice.rate, choice.quantity))}>
-        <Icon size={18} />{choice.title}
+        <Icon size={18} />{ui.stories[item].title}
       </button>
     })}</div>
     <ProblemCard lesson={story} />
     <div className="pick-actions">
-      <button className="listen-link" onClick={listen}><Volume2 size={18} />सवाल सुनो</button>
-      <button className="listen-link" onClick={shuffle}><Dices size={18} />सवाल बदलो</button>
-      <button className="listen-link" onClick={customise}><Pencil size={16} />अपना सवाल</button>
+      <button className="listen-link" onClick={listen}><Volume2 size={18} />{ui.listen}</button>
+      <button className="listen-link" onClick={shuffle}><Dices size={18} />{ui.shuffle}</button>
+      <button className="listen-link" onClick={customise}><Pencil size={16} />{ui.custom}</button>
     </div>
     {saved && <button className="resume" onClick={resume}>
-      <BookOpen size={22} /><span>जहाँ छोड़ा था, वहाँ से शुरू करो<small>{stories[saved.story.item].title} · {phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
+      <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
     </button>}
     <div className="start-area">
-      <button className="button primary start" onClick={begin}><Play size={19} fill="currentColor" />{saved ? 'नया अभ्यास शुरू करो' : 'शुरू करें'}</button>
-      <p>{round && !saved ? 'पिछले अभ्यास के बाद तुम्हारे लिए नया सवाल।' : 'सवाल सुनो, फिर माइक दबाकर अपना तरीका बताओ।'}</p>
+      <button className="button primary start" onClick={begin}><Play size={19} fill="currentColor" />{saved ? ui.newPractice : ui.start}</button>
+      <p>{round && !saved ? ui.newQuestion : ui.howToStart}</p>
     </div>
   </section>
 }
 
 function App() {
   const [data, setData] = useState(loadBooks)
+  const language = data.language === 'en' ? 'en' : 'hi'
+  const otherLanguage = language === 'hi' ? 'en' : 'hi'
+  const ui = copy[language]
   const book = data.books[data.active]
   const [story, setStory] = useState(() => recommendation(book).story)
   const [run, setRun] = useState(() => book.saved)
@@ -88,7 +91,8 @@ function App() {
   const done = run?.phase === 'done'
   const ready = run?.session.ready
   const lesson = run && activeLesson(run)
-  const prompt = done ? finishedPrompt : run ? currentPrompt(run) : story.question
+  const question = questionFor(lesson || story, language)
+  const prompt = done ? ui.finishedPrompt : run ? currentPrompt(run, language) : question
   const at = run && phases.indexOf(run.phase)
   const busy = checking || finishing
   const MicIcon = busy ? LoaderCircle : listening ? Square : Mic
@@ -98,7 +102,11 @@ function App() {
   }, [data])
 
   useEffect(() => {
+    document.documentElement.lang = language
+    document.title = 'Kaise Kiya? · ' + ui.pageTitle
+    document.querySelector('meta[name="description"]').content = ui.description
     const audio = createVoice({
+      language,
       onListening(active) {
         setListening(active)
         if (!active) setFinishing(false)
@@ -117,12 +125,15 @@ function App() {
       }
     })
     voice.current = audio
+    return () => audio.destroy()
+  }, [language, ui])
+
+  useEffect(() => {
     const checkNetwork = () => setOnline(navigator.onLine)
     window.addEventListener('online', checkNetwork)
     window.addEventListener('offline', checkNetwork)
     return () => {
       request.current?.abort()
-      audio.destroy()
       window.removeEventListener('online', checkNetwork)
       window.removeEventListener('offline', checkNetwork)
     }
@@ -167,15 +178,16 @@ function App() {
     setSpeechError('')
     if (data.muted) setData(value => ({ ...value, muted: false }))
     setReading(index)
-    const text = spokenEquation(row.correctionQuote || row.quote) + '। ' + spokenEquation(row.equation)
+    const text = [row.correctionQuote || row.quote, row.equation]
+      .map(part => spokenEquation(part, language)).join(language === 'en' ? '. ' : '। ')
     voice.current.speak(text, 'tutor', () => all ? readStep(index + 1, true) : setReading(-1))
   }
 
   function announce(next) {
-    if (next.phase === 'done') return say(finishedPrompt)
+    if (next.phase === 'done') return say(ui.finishedPrompt)
     const kind = next.session.hearing ? 'hearing' : next.session.history.length ? 'tutor' : 'fixed'
-    const cue = next.session.ready ? ' आगे जाने के लिए अगला सवाल बोलो।' : ''
-    say(currentPrompt(next) + cue, kind)
+    const cue = next.session.ready ? ' ' + ui.nextCue : ''
+    say(currentPrompt(next, language) + cue, kind)
   }
 
   function apply(next) {
@@ -202,7 +214,7 @@ function App() {
     resetControls()
     const { round, level } = recommendation(book)
     apply(startRun(selected, level, round))
-    if (!voice.current.supported) setMicError('इस ब्राउज़र में माइक उपलब्ध नहीं है। जवाब लिखकर भी दे सकते हो।')
+    if (!voice.current.supported) setMicError(ui.noMic)
   }
 
   function resume() {
@@ -261,16 +273,16 @@ function App() {
     if (!text || request.current) return
     stopAudio()
     if (dialog === 'custom') {
-      const heard = !details?.uncertainNumbers?.length && spokenStory(text, custom.item)
+      const heard = !details?.uncertainNumbers?.length && spokenStory(text, custom.item, language)
       setInterim(text)
-      if (!heard) return setMicError('एक दाम और एक गिनती बोलो, जैसे “तीस रुपये की चार कॉपियाँ”।')
+      if (!heard) return setMicError(ui.unclearStory)
       setCustom(heard)
-      return say(heard.question)
+      return say(questionFor(heard, language))
     }
     if (dialog || !run) return
     const command = voiceCommand(text)
     if (command === 'repeat') return say(prompt, 'fixed', true)
-    if (command === 'question') return say(lesson.question, 'fixed', true)
+    if (command === 'question') return say(question, 'fixed', true)
     if (command === 'next' && (done || ready)) return advance()
     if (done || ready) return announce(run)
     if (command === 'hint') return hint()
@@ -279,7 +291,7 @@ function App() {
       resetControls()
       return apply(changeMethod(run, command))
     }
-    if (command === 'next') return say('पहले अपना तरीका बताओ।', 'tutor')
+    if (command === 'next') return say(ui.methodFirst, 'tutor')
 
     const controller = new AbortController()
     request.current = controller
@@ -290,12 +302,12 @@ function App() {
       if (request.current === controller) setSlow(true)
     }, 5000)
     try {
-      const next = await takeTurn(run, text, details, { signal: controller.signal })
+      const next = await takeTurn(run, text, details, { language, signal: controller.signal })
       if (request.current === controller) apply(next)
     } catch (error) {
       if (request.current !== controller) return
       setFailed({ text, details, missingKey: error?.code === 'not_configured' })
-      say(retryPrompt)
+      say(ui.retryPrompt)
     } finally {
       clearTimeout(deadline)
       clearTimeout(offerHelp)
@@ -320,17 +332,25 @@ function App() {
   const customLesson = custom && makeLesson(custom.item, Number(custom.rate), Number(custom.quantity))
   const canHelp = !ready && !run?.session.hearing && !run?.pendingNumber
   const activeMic = <button className={'mic' + (busy ? ' pending' : '')} onClick={mic}
-    disabled={busy} aria-pressed={listening} aria-label={listening ? 'बोलना पूरा हुआ' : 'माइक चालू करें'}>
+    disabled={busy} aria-pressed={listening} aria-label={listening ? ui.micStop : ui.micStart}>
     <MicIcon size={30} strokeWidth={2.1} fill={listening && !busy ? 'currentColor' : 'none'} />
   </button>
 
-  return <>
+  return <CopyContext.Provider value={ui}>
     <header className="topbar"><div className="topbar-inner">
-      <button className="brand" lang="en" onClick={() => goHome()} aria-label="Kaise Kiya? होम">
+      <button className="brand" onClick={() => goHome()} aria-label={ui.home}>
         <img src="/favicon.svg" alt="" />Kaise Kiya<span>?</span>
       </button>
       <div className="settings">
-        <button className="sound-toggle" aria-label={data.muted ? 'आवाज़ चालू करें' : 'आवाज़ बंद करें'} aria-pressed={!data.muted}
+        <button className="language-toggle" lang={otherLanguage} disabled={busy}
+          onClick={() => {
+            if (listening && interim) setDraft(interim)
+            stopAudio()
+            setData(value => ({ ...value, language: otherLanguage }))
+          }}>
+          <Languages size={18} aria-hidden />{language === 'hi' ? 'English' : 'हिन्दी'}
+        </button>
+        <button className="sound-toggle" aria-label={data.muted ? ui.soundOn : ui.soundOff} aria-pressed={!data.muted}
           onClick={() => {
             if (!data.muted) {
               voice.current.cancelSpeech()
@@ -342,31 +362,31 @@ function App() {
           }}>
           {data.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
-        <button className="my-book" disabled={checking} onClick={() => showDialog('books')}>
-          <Avatar index={data.active} />मेरी कॉपी<ChevronDown size={15} />
+        <button className="my-book" aria-label={ui.books} disabled={checking} onClick={() => showDialog('books')}>
+          <Avatar index={data.active} /><span>{ui.books}</span><ChevronDown size={15} />
         </button>
       </div>
     </div></header>
     <main className="page">
-      {storageError && <p className="error">इस डिवाइस पर अभ्यास सेव नहीं हो पाया।</p>}
-      {!online && <p className="error">इंटरनेट बंद है। अभी लिखकर या एक-एक कदम में अभ्यास करो।</p>}
+      {storageError && <p className="error">{ui.storageError}</p>}
+      {!online && <p className="error">{ui.offline}</p>}
       {done ? <>
         <Summary attempts={run.attempts} another={advance} home={() => goHome()} />
-        <div className="command-mic">{activeMic}<span>{listening ? 'सुन रहे हैं…' : '“एक और सवाल” बोलो'}</span></div>
+        <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.sayAnother}</span></div>
         {micError && <p className="error">{micError}</p>}
       </> : <>
         <div className="page-heading">
-          {run && <button className="back" onClick={() => goHome()}><ArrowLeft size={17} />वापस</button>}
+          {run && <button className="back" onClick={() => goHome()}><ArrowLeft size={17} />{ui.back}</button>}
           <div className="row-heading">
-            <h1>{run ? phaseTitles[at] : 'आज क्या खरीदें?'}<span className="rays" aria-hidden><i /><i /><i /></span></h1>
+            <h1>{run ? ui.phaseTitles[at] : ui.heading}<span className="rays" aria-hidden><i /><i /><i /></span></h1>
             {run && <span className="phase-count">{at + 1} / 3</span>}
           </div>
-          {!run && <p>हिंदी या <span lang="en">Hinglish</span> में बोलो। तुम्हारे तरीके से गणित सीखेंगे।</p>}
+          {!run && <p>{ui.intro}</p>}
         </div>
         <div className="workspace">
           {!run ? <StoryPicker story={story} choose={value => { stopAudio(); setStory(value) }}
             customise={() => showDialog('custom')} begin={() => book.saved ? showDialog('replace') : begin(story)}
-            saved={book.saved} resume={resume} listen={() => say(story.question, 'fixed', true)} round={book.history.length} /> :
+            saved={book.saved} resume={resume} listen={() => say(question, 'fixed', true)} round={book.history.length} /> :
             <section className="activity">
               <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method} />
               <Working run={run} reading={reading} read={readStep} disabled={listening || busy} />
@@ -375,45 +395,45 @@ function App() {
                   {ready ? <Check size={21} /> : <Headphones size={20} />}<p>{prompt}</p>
                 </div>
                 {ready && <button className="button primary advance" onClick={advance}>
-                  {at === 0 ? 'यही तरीका फिर आज़माओ' : at === 1 ? 'अब खुद करो' : 'अपना अभ्यास देखो'}<ArrowRight size={20} />
+                  {at === 0 ? ui.sameMethod : at === 1 ? ui.onYourOwn : ui.review}<ArrowRight size={20} />
                 </button>}
                 <div className={ready ? 'command-mic' : 'voice-visual'}>
                   {!ready && <Wave />}{activeMic}{!ready && <Wave flip />}
-                  {ready && <span>{listening ? 'सुन रहे हैं…' : 'या बोलो “अगला सवाल”'}</span>}
+                  {ready && <span>{listening ? ui.listening : ui.sayNext}</span>}
                 </div>
-                {!ready && <h3 aria-live="polite">{checking ? 'तुम्हारा तरीका समझ रहे हैं…' : finishing ? 'बात सुन ली…' : listening ? 'सुन रहे हैं…' : 'बोलकर बताओ'}</h3>}
+                {!ready && <h3 aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : listening ? ui.listening : ui.speak}</h3>}
                 {slow && <button className="listen-link" onClick={() => {
                   stopChecking()
                   showDialog('methods')
-                }}>इंतज़ार छोड़ो, एक-एक कदम सीखो</button>}
+                }}>{ui.skipWait}</button>}
                 {!ready && !busy && <p className="voice-instruction">{listening ?
-                  (data.autoStop ? 'बोलकर थोड़ा रुको या माइक दबाओ।' : 'बात पूरी हो जाए तो माइक दबाओ।') :
-                  run.coach ? 'माइक दबाओ और इस कदम का जवाब बोलो।' : 'माइक दबाओ और अपना तरीका समझाओ।'}</p>}
+                  (data.autoStop ? ui.pause : ui.tapToStop) :
+                  run.coach ? ui.sayStep : ui.explain}</p>}
                 {interim && <p className="transcript">{interim}</p>}
                 {!ready && !listening && !checking && (failed || run.session.lastUtterance) &&
-                  <p className="transcript"><span>तुमने कहा </span>“{failed?.text || run.session.lastUtterance}”</p>}
-                {failed && <p className="error" role="alert"><CircleHelp size={18} />{failed.missingKey ? 'ऑनलाइन शिक्षक के लिए सर्वर पर API key चाहिए। एक-एक कदम करके देखो।' : retryPrompt}</p>}
+                  <p className="transcript"><span>{ui.youSaid}</span> “{failed?.text || run.session.lastUtterance}”</p>}
+                {failed && <p className="error" role="alert"><CircleHelp size={18} />{failed.missingKey ? ui.missingKey : ui.retryPrompt}</p>}
                 {micError && <p className="error" role="alert"><CircleHelp size={18} />{micError}</p>}
                 {!listening && !busy && <div className="actions">
-                  {failed && <button className="button primary" onClick={() => submit(failed.text, failed.details)}><RotateCcw size={17} />फिर कोशिश करें</button>}
+                  {failed && <button className="button primary" onClick={() => submit(failed.text, failed.details)}><RotateCcw size={17} />{ui.retry}</button>}
                   <button className={'listen-link' + (speaking ? ' playing' : '')} onClick={() => say(prompt, 'fixed', true)}>
-                    <Volume2 size={18} />फिर से सुनें
+                    <Volume2 size={18} />{ui.replay}
                   </button>
-                  {canHelp && <button className="listen-link" onClick={hint}><Lightbulb size={18} />हिंट लो</button>}
+                  {canHelp && <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>}
                   {!ready && <button className="listen-link" onClick={toggleTyping} aria-expanded={typing}>
-                    {typing ? <X size={17} /> : <Keyboard size={17} />}{typing ? 'बंद करो' : 'लिखकर बताएँ'}
+                    {typing ? <X size={17} /> : <Keyboard size={17} />}{typing ? ui.closeTyping : ui.type}
                   </button>}
                 </div>}
                 {typing && !ready && <form className="type-form" onSubmit={event => { event.preventDefault(); submit(draft) }}>
-                  <label htmlFor="typed-turn">अपना जवाब हिंदी या Hinglish में लिखो</label>
+                  <label htmlFor="typed-turn">{ui.typeLabel}</label>
                   <textarea id="typed-turn" ref={textBox} rows={2} value={draft} maxLength={4000} onChange={event => setDraft(event.target.value)} disabled={checking} />
-                  <button className="button primary" disabled={checking || !draft.trim()}><Send size={17} />जवाब भेजें</button>
+                  <button className="button primary" disabled={checking || !draft.trim()}><Send size={17} />{ui.send}</button>
                 </form>}
                 {!listening && !busy && !ready && <div className="tools">
-                  {canHelp && <button className="text-button" onClick={() => showDialog('methods')}>{run.coach ? 'दूसरा तरीका' : 'एक-एक कदम सीखो'}</button>}
-                  {prompt !== lesson.question && <button className="text-button" onClick={() => say(lesson.question, 'fixed', true)}>मूल सवाल सुनें</button>}
+                  {canHelp && <button className="text-button" onClick={() => showDialog('methods')}>{run.coach ? ui.changeMethod : ui.stepByStep}</button>}
+                  {prompt !== question && <button className="text-button" onClick={() => say(question, 'fixed', true)}>{ui.original}</button>}
                   {(run.session.history.length > 0 || run.coach?.rows.length > 0) &&
-                    <button className="text-button" onClick={() => showDialog('restart')}>फिर से करो</button>}
+                    <button className="text-button" onClick={() => showDialog('restart')}>{ui.restart}</button>}
                 </div>}
               </section>
             </section>}
@@ -422,48 +442,48 @@ function App() {
       </>}
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
-    {dialog && <Dialog title={{ custom: 'अपना सवाल बनाओ', books: 'मेरी कॉपी', methods: 'कैसे करना है?',
-      erase: 'इस कॉपी का अभ्यास मिटाएँ?', replace: 'नया अभ्यास शुरू करें?', restart: 'यह सवाल फिर से करें?' }[dialog]}
+    {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, methods: ui.methodTitle,
+      erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
       close={() => showDialog(null)}>
       {dialog === 'books' && <Books data={data} switchBook={selectBook} erase={() => showDialog('erase')}
         toggleAuto={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} />}
       {dialog === 'custom' && <>
-        <p className="muted">दाम और गिनती बोलो। जैसे “पैंतीस रुपये की चार कॉपियाँ”।</p>
-        <div className="command-mic">{activeMic}<span>{listening ? 'सुन रहे हैं…' : 'बोलकर सवाल बनाओ'}</span></div>
+        <p className="muted">{ui.storyExample}</p>
+        <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.speakStory}</span></div>
         {interim && <p className="transcript">{interim}</p>}
         {micError && <p className="error">{micError}</p>}
         <div className="fields">
-          <label>सामान<select value={custom.item} onChange={e => setCustom({ ...custom, item: e.target.value })}>
-            {Object.entries(stories).map(([item, props]) => <option key={item} value={item}>{props.title}</option>)}
+          <label>{ui.item}<select value={custom.item} onChange={e => setCustom({ ...custom, item: e.target.value })}>
+            {Object.entries(ui.stories).map(([item, props]) => <option key={item} value={item}>{props.title}</option>)}
           </select></label>
-          <label>दाम (₹)<input type="number" min="11" max="99" value={custom.rate} onChange={e => setCustom({ ...custom, rate: e.target.value })} /></label>
-          <label>गिनती<input type="number" min="2" max="9" value={custom.quantity} onChange={e => setCustom({ ...custom, quantity: e.target.value })} /></label>
+          <label>{ui.price}<input type="number" min="11" max="99" value={custom.rate} onChange={e => setCustom({ ...custom, rate: e.target.value })} /></label>
+          <label>{ui.quantity}<input type="number" min="2" max="9" value={custom.quantity} onChange={e => setCustom({ ...custom, quantity: e.target.value })} /></label>
         </div>
-        <p className="sample">{customLesson?.question || 'दाम 11 से 99 और गिनती 2 से 9 के बीच रखो।'}</p>
+        <p className="sample">{customLesson ? questionFor(customLesson, language) : ui.range}</p>
         <button className="button primary" disabled={!customLesson || listening}
-          onClick={() => { setStory(customLesson); showDialog(null) }}>यह सवाल चुनो <Check size={18} /></button>
+          onClick={() => { setStory(customLesson); showDialog(null) }}>{ui.selectStory} <Check size={18} /></button>
       </>}
       {dialog === 'methods' && <>
-        <p className="muted">इस सवाल को शुरू से, एक-एक कदम करके हल करेंगे।</p>
-        {Object.entries(methods).filter(([id]) => id !== 'groups' && (lesson.rate % 10 || !['round', 'split'].includes(id))).map(([id, label]) =>
+        <p className="muted">{ui.methodIntro}</p>
+        {Object.entries(ui.methods).filter(([id]) => id !== 'groups' && (lesson.rate % 10 || !['round', 'split'].includes(id))).map(([id, label]) =>
           <button className="method-choice" key={id} onClick={() => { resetControls(); apply(changeMethod(run, id)) }}>{label}<ArrowRight size={18} /></button>)}
       </>}
       {['erase', 'replace', 'restart'].includes(dialog) && <>
-        <p>{dialog === 'erase' ? 'इस डिवाइस पर इस कॉपी के सारे अभ्यास मिट जाएँगे।' :
-          dialog === 'replace' ? 'अधूरा अभ्यास हट जाएगा। पुराने पूरे किए हुए सवाल सहेजे रहेंगे।' : 'सिर्फ़ इस सवाल के कदम मिटेंगे।'}</p>
+        <p>{dialog === 'erase' ? ui.eraseBody :
+          dialog === 'replace' ? ui.replaceBody : ui.restartBody}</p>
         <div className="actions">
-          <button className="button secondary" onClick={() => showDialog(null)}>वापस</button>
+          <button className="button secondary" onClick={() => showDialog(null)}>{ui.back}</button>
           <button className="button primary" onClick={() => {
             if (dialog === 'erase') return erase()
             if (dialog === 'replace') return begin(story)
             resetControls()
             const empty = startRun(lesson)
             apply({ ...run, session: empty.session, coach: null, pendingNumber: false })
-          }}>{dialog === 'erase' ? 'मिटाएँ' : 'शुरू करें'}</button>
+          }}>{dialog === 'erase' ? ui.erase : ui.start}</button>
         </div>
       </>}
     </Dialog>}
-  </>
+  </CopyContext.Provider>
 }
 
 createRoot(document.getElementById('root')).render(<App />)

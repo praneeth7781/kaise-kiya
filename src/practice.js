@@ -1,7 +1,7 @@
-import { identifyMethod, coachingStart, coachReply, nextQuestions, methods } from './coaching.js'
-import { createSession, respond } from './reasoning.js'
-import { localTurn } from './localTurn.js'
-import { product, makeLesson, validLesson, isStep, stories } from './lesson.js'
+import { identifyMethod, coachingStart, coachPrompt, coachReply, nextQuestions, methods } from './coaching.js'
+import { createSession, hearingPrompt, respond } from './reasoning.js'
+import { localFeedback, localTurn } from './localTurn.js'
+import { product, makeLesson, questionFor, validLesson, isStep, stories } from './lesson.js'
 
 export const phases = ['story', 'guided', 'solo']
 export const phaseTitles = ['अपना तरीका बताओ', 'साथ में हल करो', 'अब खुद करके देखो']
@@ -18,9 +18,18 @@ export function activeLesson(run) {
   return run[run.phase] || run.story
 }
 
-export function currentPrompt(run) {
-  if (run.pendingNumber) return 'आवाज़ साफ़ नहीं आई। बस वो संख्या दोबारा बोलो।'
-  return run.coach?.prompt || run.session.prompt
+export function currentPrompt(run, language = 'hi') {
+  const { session, coach } = run
+  const lesson = activeLesson(run)
+  const en = language === 'en'
+  if (run.pendingNumber) return en ? 'I missed that number. Please say just the number again.' : 'आवाज़ साफ़ नहीं आई। बस वो संख्या दोबारा बोलो।'
+  if (coach) return coachPrompt(lesson, coach, run.attempts[0], language)
+  if (session.hearing) return hearingPrompt(session.hearing, language)
+  if (!session.history.length) return questionFor(lesson, language)
+  const hint = session.showHint ? (en ? 'Look at your last step. ' : 'अपने आखिरी कदम को देखो। ') : ''
+  if (!en) return hint + session.prompt
+  if (session.localChecks) return hint + localFeedback(lesson, session, language)
+  return hint + (session.promptEn || (session.ready ? 'Your method checks out.' : 'Can you explain how you worked that out?'))
 }
 
 export function visibleRows(run) {
@@ -68,13 +77,11 @@ export function giveHint(run) {
   if (run.session.ready || run.pendingNumber || run.session.hearing) return run
   const lesson = activeLesson(run)
   if (run.coach) {
-    const step = run.coach.plan[run.coach.index]
-    return { ...run, hints: run.hints + 1, coach: { ...run.coach, prompt: step.hint + ' ' + step.prompt } }
+    return { ...run, hints: run.hints + 1, coach: { ...run.coach, mode: 'hint' } }
   }
   const method = run.method || (lesson.rate % 10 >= 7 ? 'round' : 'add')
   if (!run.session.steps.length) return changeMethod(run, method)
-  const prompt = 'अपने आखिरी कदम को देखो। ' + run.session.prompt.replace(/^अपने आखिरी कदम को देखो। /, '')
-  return { ...run, hints: run.hints + 1, session: { ...run.session, prompt } }
+  return { ...run, hints: run.hints + 1, session: { ...run.session, showHint: true } }
 }
 
 export async function takeTurn(run, text, details, options) {
@@ -83,15 +90,15 @@ export async function takeTurn(run, text, details, options) {
   const uncertain = details?.uncertainNumbers?.length
   if (run.coach) {
     if (uncertain) return { ...run, pendingNumber: true }
-    const coach = coachReply(run.coach, text)
+    const coach = coachReply(run.coach, text, options?.language)
     if (coach) {
       const ready = coach.index === coach.plan.length
       return { ...run, coach, pendingNumber: false, retries: run.retries + Number(coach.wrong != null),
-        session: { ...run.session, ready, lastUtterance: text, prompt: coach.prompt } }
+        session: { ...run.session, ready, lastUtterance: text } }
     }
   }
-  const session = (!uncertain && localTurn(lesson, text, run.session)) ||
-    await respond(run.session, text, details, { ...options, lesson })
+  const session = (!uncertain && localTurn(lesson, text, run.session, options?.language)) ||
+    await respond(run.session, text, details, { ...options, lesson, prompt: currentPrompt(run, options?.language) })
   const mistake = session.steps.some(row => row.status === 'error') ||
     (session.answer && session.answer.value !== product(lesson) && !session.ready)
   return { ...run, session, coach: null, pendingNumber: false, retries: run.retries + Number(!!mistake) }
@@ -103,7 +110,8 @@ export function validRun(run) {
       !run.attempts.every(a => validLesson(a?.lesson) && Array.isArray(a.equations)) ||
       run.attempts.length !== phases.indexOf(run.phase) || !run.session ||
       !Array.isArray(run.session.steps) || !run.session.steps.every(isStep) ||
-      !Array.isArray(run.session.history) || typeof run.session.prompt !== 'string') return false
+      !Array.isArray(run.session.history) || typeof run.session.prompt !== 'string' ||
+      (run.session.promptEn != null && typeof run.session.promptEn !== 'string')) return false
   if (run.coach && (!Object.hasOwn(methods, run.coach.method) || !Array.isArray(run.coach.rows) ||
     !Array.isArray(run.coach.plan) || run.coach.index !== run.coach.rows.length ||
     run.coach.index > run.coach.plan.length)) return false

@@ -9,17 +9,17 @@ export function createSession() {
   return { prompt: openingQuestion, ready: false, steps: [], answer: null, history: [], lastUtterance: '' }
 }
 
-function contextFor(session, lesson) {
+function contextFor(session, lesson, prompt = session.prompt) {
   const history = session.history.slice(-8)
   while (history.join('').length > 10000) history.shift()
-  return { lesson, history, steps: session.steps, answer: session.answer, prompt: session.prompt }
+  return { lesson, history, steps: session.steps, answer: session.answer, prompt }
 }
 
-async function interpret(transcript, context, signal) {
+async function interpret(transcript, context, signal, language) {
   const response = await fetch('/api/interpret', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcript, context }),
+    body: JSON.stringify({ transcript, context, language }),
     signal,
   })
   if (!response.ok) {
@@ -33,21 +33,24 @@ async function interpret(transcript, context, signal) {
   return response.json()
 }
 
-function applyReply(state, transcript, reply) {
+function applyReply(state, transcript, reply, language) {
   if (typeof reply?.prompt !== 'string' || !reply.prompt.trim() || typeof reply.ready !== 'boolean' ||
+      (language && (typeof reply.alternatePrompt !== 'string' || !reply.alternatePrompt.trim())) ||
       !Array.isArray(reply.steps) || reply.steps.length > 32 || !reply.steps.every(isStep) || !isAnswer(reply.answer)) {
     throw new Error('Incomplete tutor reply')
   }
   return {
-    prompt: reply.prompt,
+    prompt: language === 'en' ? reply.alternatePrompt : reply.prompt,
+    ...(reply.alternatePrompt && { promptEn: language === 'en' ? reply.prompt : reply.alternatePrompt }),
     steps: reply.steps, answer: reply.answer, ready: reply.ready,
     lastUtterance: transcript, history: [...state.history, transcript],
   }
 }
 
-function hearingPrompt(hearing) {
+export function hearingPrompt(hearing, language) {
   const { start, end } = hearing.spans[hearing.repairs.length]
   const word = hearing.original.slice(start, end)
+  if (language === 'en') return `I missed a number. What number did you say instead of “${word}”?`
   return 'एक संख्या साफ़ नहीं सुनाई दी। “' + word + '” की जगह कौन सी संख्या कही थी?'
 }
 
@@ -96,26 +99,26 @@ function attachCorrections(step, text, edits) {
 }
 
 // Both the microphone and the typed form commit a turn only after interpretation and validation succeed.
-export async function respond(session, input, details, { signal, tutor = interpret, lesson = lessonContext } = {}) {
+export async function respond(session, input, details, { signal, tutor = interpret, lesson = lessonContext, language, prompt } = {}) {
   const transcript = input.trim()
   if (!transcript) return session
 
   const spans = uncertainSpans(details, transcript)
   const hearing = session.hearing
   if (!hearing && spans.length) {
-    return waitForNumber(session, transcript, { base: session, original: transcript, spans, repairs: [] })
+    return waitForNumber(session, transcript, { base: { ...session, prompt: prompt ?? session.prompt }, original: transcript, spans, repairs: [] })
   }
 
   if (hearing) {
-    const numbers = readNumbers(transcript)
+    const numbers = readNumbers(transcript, language)
     if (spans.length || numbers.length !== 1) return waitForNumber(session, transcript, hearing)
     const repairs = [...hearing.repairs, { number: numbers[0].raw, reply: transcript }]
     if (repairs.length < hearing.spans.length) {
       return waitForNumber(session, transcript, { ...hearing, repairs })
     }
     const { text, edits } = confirmedTranscript(hearing, repairs)
-    const reply = await tutor(text, contextFor(hearing.base, lesson), signal)
-    const next = applyReply(hearing.base, text, reply)
+    const reply = await tutor(text, contextFor(hearing.base, lesson), signal, language)
+    const next = applyReply(hearing.base, text, reply, language)
     const priorQuotes = new Map(hearing.base.steps.map(step => [step.id, step.quote]))
     const steps = next.steps.map(step => priorQuotes.get(step.id) === step.quote ? step : attachCorrections(step, text, edits))
     return {
@@ -126,6 +129,6 @@ export async function respond(session, input, details, { signal, tutor = interpr
     }
   }
 
-  const reply = await tutor(transcript, contextFor(session, lesson), signal)
-  return applyReply(session, transcript, reply)
+  const reply = await tutor(transcript, contextFor(session, lesson, prompt), signal, language)
+  return applyReply(session, transcript, reply, language)
 }

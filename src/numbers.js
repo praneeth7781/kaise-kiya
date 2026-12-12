@@ -64,9 +64,9 @@ function wordValue(word) {
   return numberWords.get(word)
 }
 
-export function readNumbers(text) {
+export function readNumbers(text, language) {
   const tokens = [...text.matchAll(/(?<![\p{N}\p{L}])[−-][0-9०-९]+(?:\.[0-9०-९]+)?|[0-9०-९]+(?:[./⁄][0-9०-९]+)?|[½¼¾]|[\p{L}\p{M}]+/gu)].map((m) => ({
-    word: normalizeText(m[0]),
+    word: language === 'en' && /^(do|so|teen|tin|char|sow)$/i.test(m[0]) ? '' : normalizeText(m[0]),
     start: m.index,
     end: m.index + m[0].length
   }))

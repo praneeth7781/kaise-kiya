@@ -2,13 +2,15 @@
 
 <img src="public/mango-crate.webp" alt="A crate of mangoes from the lesson" width="150" align="right">
 
-Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. Start with mangoes, notebooks or bus tickets. Use **अपना सवाल** to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
+Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. Use **English** or **हिन्दी** in the top bar to switch languages at any step. Hindi is the default. The app remembers the selection on this device across all three notebooks. Switching keeps the current exercise and the learner’s own words intact.
 
-1. Explain the purchase in Hindi or Hinglish. The notebook pairs the child's own words with checked equations. Tap an equation to hear it.
+Start with mangoes, notebooks or bus tickets. Use **My question** or **अपना सवाल** to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
+
+1. Explain the purchase in English, Hindi or Hinglish. The notebook pairs the child's own words with checked equations. Tap an equation to hear it.
 2. Try a new multiplication with the same strategy. For ₹48 × 3, rounding leads to four groups of 40 minus the extra ones. Doubling leads to two pairs of 39. Both solve `4 × 39`.
 3. Solve a fresh problem. The app asks for an answer and a method, records hints and retries, and adjusts the next exercise. It checks what the learner reports aloud or types. It cannot see their paper.
 
-**मेरी कॉपी** switches between three local notebooks. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript from the saved notebook. Use **इस कॉपी का अभ्यास मिटाएँ** to clear one notebook.
+**My notebook** or **मेरी कॉपी** switches between three local notebooks. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript from the saved notebook. Use **Clear this notebook** or **इस कॉपी का अभ्यास मिटाएँ** to clear one notebook.
 
 ## Run with Docker
 
@@ -16,7 +18,7 @@ Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. S
 docker compose up
 ```
 
-Open [http://localhost:5184](http://localhost:5184). Without a key, use **एक-एक कदम सीखो** for guided arithmetic. Common explanations and supported equations are checked locally. To enable free-form interpretation, set `OPENAI_API_KEY` in your shell before starting Compose. You can also set `OPENAI_MODEL` to override the default.
+Open [http://localhost:5184](http://localhost:5184). Without a key, use **Learn step by step** or **एक-एक कदम सीखो** for guided arithmetic. Common explanations and supported equations are checked locally. To enable free-form interpretation, set `OPENAI_API_KEY` in your shell before starting Compose. You can also set `OPENAI_MODEL` to override the default.
 
 ## Run locally
 
@@ -27,9 +29,9 @@ npm ci
 cp -n .env.example .env.local
 ```
 
-Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6.2-sol`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the Hindi reply. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
+Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6.2-sol`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the reply in both languages. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
 
-The browser handles transcription and may use a network speech service. Free-form turns send the transcript and recent lesson context to the tutor. The app does not send microphone recordings to its backend. Fixed prompts such as the opening mango question have bundled recordings. Dynamic replies use an available Hindi device voice.
+The browser handles transcription and may use a network speech service. Free-form turns send the transcript and recent lesson context to the tutor. The app does not send microphone recordings to its backend. Some Hindi prompts have bundled recordings. English prompts and dynamic Hindi replies use a device voice in the selected language.
 
 After a successful first online load and service worker installation, production builds can reopen the exercise offline. Guided numeric steps and supported equations still work by typing. Browser recognition and general conversation may need connectivity.
 
@@ -37,7 +39,7 @@ After a successful first online load and service worker installation, production
 npm run dev -- --host 127.0.0.1 --port 5184 --strictPort
 ```
 
-Tap **शुरू करें** to hear the question, then tap the mic. Pause for about four seconds or tap again to finish. Try “हिंट दो”, “डबल करके सिखाओ” or “अगला सवाल”. **लिखकर बताएँ** lets you type. [Open the local app](http://127.0.0.1:5184/)
+Tap **Start** or **शुरू करें** to hear the question, then tap the mic. Pause for about four seconds or tap again to finish. Try “Give me a hint”, “Teach me doubling” or “Next question”. In Hindi, try “हिंट दो”, “डबल करके सिखाओ” or “अगला सवाल”. Tap **Type answer** or **लिखकर बताएँ** to type. [Open the local app](http://127.0.0.1:5184/)
 
 ## Use Android Chrome
 
@@ -51,7 +53,7 @@ Without `adb`, open `chrome://inspect/#devices` in desktop Chrome. Under **Port 
 
 Open the lesson in Android Chrome and allow microphone access. Hosted deployments need HTTPS for the mic. [Open on the phone](http://localhost:5184/)
 
-Tap **फिर से सुनें** to hear the displayed reply again. Replay happens on the device. If Chrome cannot play the reply, the text stays visible. If a Hindi voice is missing, enable one in the phone’s text-to-speech settings and tap **फिर से सुनें**.
+Tap **Listen again** or **फिर से सुनें** to hear the displayed reply again. Replay happens on the device. If Chrome cannot play the reply, the text stays visible. If a voice is missing, enable one for the selected language in the phone’s text-to-speech settings and try again.
 
 ## Test and run in production
 

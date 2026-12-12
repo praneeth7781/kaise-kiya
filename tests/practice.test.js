@@ -132,3 +132,72 @@ test('a model cannot pick its own lower target or supply an unstated notebook an
   assert.throws(() => check(mango), /verified total/)
   assert.throws(() => check(makeLesson('practice', 48, 2)), /missing final number/)
 })
+
+test('language changes preserve the current checkpoint, hints and original words across reloads', async () => {
+  const start = startRun(mango)
+  assert.match(currentPrompt(start, 'en'), /48 rupees.*3 kilos/)
+  const text = 'I doubled 48 to get 96 then added 48 so I got 144'
+  const story = await takeTurn(start, text, null, { language: 'en', tutor: () => assert.fail('unexpected API call') })
+  assert.match(currentPrompt(story, 'en'), /doubled/)
+  assert.match(currentPrompt(story), /डबल/)
+  assert.deepEqual(story.session.history, [text])
+  const guided = nextStage(story)
+  assert.match(currentPrompt(guided, 'en'), /4 times 39.*double/)
+  const wrong = await turns(guided, 'seventy-eight', '150')
+  const saved = JSON.parse(JSON.stringify(giveHint(wrong)))
+  assert.ok(validRun(saved))
+  assert.match(currentPrompt(saved, 'en'), /Add 78 to itself.*double 78/)
+  assert.match(currentPrompt(saved, 'hi'), /अठहत्तर.*डबल/)
+  assert.equal(saved.coach.rows[0].quote, 'seventy-eight')
+  assert.equal(saved.retries, 1)
+  const solved = await local(saved, 'एक सौ छप्पन')
+  assert.match(currentPrompt(solved, 'en'), /156/)
+  assert.match(currentPrompt(nextStage(solved), 'en'), /4 times 24/)
+})
+
+test('English commands, hints, corrections and number confirmations work offline', async () => {
+  for (const [command, action] of Object.entries({
+    'Give me a hint': 'hint', 'Teach me doubling': 'double', 'Another way': 'change',
+    'Next question': 'next', 'One more question': 'next', Repeat: 'repeat'
+  })) assert.equal(voiceCommand(command), action)
+  assert.deepEqual(readNumbers('so do I get 45', 'en').map(n => n.value), [45])
+  assert.equal(readNumbers('do so')[0].value, 200)
+  const start = startRun(mango)
+  const waiting = await local(start, 'I got 45', { uncertainNumbers: [{ start: 6, end: 8 }] })
+  assert.match(currentPrompt(waiting, 'en'), /number.*“45”/)
+  const wrong = await local(start, '48 + 48 + 48 = 145')
+  assert.match(currentPrompt(giveHint(wrong), 'en'), /^Look at your last step/)
+  assert.match(currentPrompt(await local(wrong, '144'), 'en'), /right now/)
+  for (const method of Object.keys(methods)) {
+    const plan = planFor(mango, method, 'en')
+    assert.deepEqual(plan.map(s => s.value), planFor(mango, method).map(s => s.value))
+    for (const step of plan) assert.doesNotMatch(step.hint + step.prompt, /\p{Script=Devanagari}/u)
+  }
+})
+
+test('switching a saved tutor reply uses its translation and sends the displayed prompt on the next turn', async t => {
+  const english = 'How much does one more kilo cost?'
+  const hindi = 'एक किलो और लेने पर कितने रुपये लगेंगे?'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const request = JSON.parse(options.body)
+    requests.push(request)
+    const en = request.language === 'en'
+    return Response.json({
+      ready: false, steps: [], answer: null,
+      prompt: en ? english : hindi, alternatePrompt: en ? hindi : english
+    })
+  })
+  const words = 'I worked out the price for two kilos'
+  const first = await takeTurn(startRun(mango), words, null, { language: 'en' })
+  const saved = JSON.parse(JSON.stringify(first))
+  assert.ok(validRun(saved))
+  assert.equal(currentPrompt(saved, 'en'), english)
+  assert.equal(currentPrompt(saved, 'hi'), hindi)
+  assert.equal(requests.length, 1)
+  const next = await takeTurn(saved, 'फिर एक किलो लिया', null, { language: 'hi' })
+  assert.deepEqual(requests.map(r => r.language), ['en', 'hi'])
+  assert.equal(requests[1].context.prompt, hindi)
+  assert.deepEqual(requests[1].context.history, [words])
+  assert.equal(currentPrompt(next, 'en'), english)
+})

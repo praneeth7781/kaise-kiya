@@ -7,7 +7,7 @@ function shortNumber(text, numbers) {
   const [{ start, end, value }] = numbers
   const other = (text.slice(0, start) + ' ' + text.slice(end)).trim()
   const words = other.split(/[\s।.!?₹]+/u).filter(Boolean)
-  return words.every(word => /^(रुपये|रुपए|हुए|हुआ|है|आए|आया|जवाब|मेरे|हिसाब|से|मेरा|answer|is|rupees|rs|hai|hue)$/iu.test(word)) ? value : null
+  return words.every(word => /^(रुपये|रुपए|हुए|हुआ|है|आए|आया|जवाब|मेरे|हिसाब|से|मेरा|my|the|answer|is|rupees|rs|hai|hue)$/iu.test(word)) ? value : null
 }
 
 function checkedRow(id, quote, expression, statedResult) {
@@ -40,7 +40,7 @@ function expressionRows(text, n, q) {
 
 // Fast paths require an operation cue and all of its operands in order. Ambiguous turns go to the tutor.
 function spokenRows(text, numbers, n, q) {
-  if (/नहीं|नही|गलत|शायद|या फिर|बदले|nahi|rather|instead|wrong|plus|[?=+×÷−]/iu.test(text)) return null
+  if (/नहीं|नही|गलत|शायद|या फिर|बदले|nahi|rather|instead|wrong|plus|\b(?:not|never|didn['’]t|maybe|or)\b|[?=+×÷−]/iu.test(text)) return null
   const values = numbers.map(number => number.value)
   const [first, second, third, fourth] = values
   const add = /जोड़|जोड़|जोड|jod|add/iu
@@ -58,7 +58,7 @@ function spokenRows(text, numbers, n, q) {
   }
   if (q === 3 && (values.length === 3 || values.length === 4) &&
       first === n && second === n * 2 && third === n &&
-      double.test(text.slice(0, splitAt(1))) && add.test(text.slice(splitAt(2))) && !subtract.test(text)) {
+      double.test(text.slice(0, splitAt(1))) && add.test(text.slice(numbers[1].end)) && !subtract.test(text)) {
     const before = text.slice(0, splitAt(2))
     const boundary = Math.max(before.lastIndexOf('फिर'), before.lastIndexOf('phir'), before.lastIndexOf('then'))
     const cut = boundary < 0 ? before.length : boundary
@@ -67,7 +67,7 @@ function spokenRows(text, numbers, n, q) {
       checkedRow('more', text.slice(cut), second + ' + ' + n, fourth ?? null)
     ]
   }
-  if (values.length === 3 && first === n && second === q && /बार/.test(text) && add.test(text) &&
+  if (values.length === 3 && first === n && second === q && /बार|\btimes\b/i.test(text) && add.test(text) &&
       !double.test(text) && !subtract.test(text)) {
     return [checkedRow('repeat', text, Array(q).fill(n).join(' + '), third)]
   }
@@ -92,24 +92,25 @@ function spokenRows(text, numbers, n, q) {
   return null
 }
 
-export function localTurn(lesson, text, session) {
+export function localTurn(lesson, text, session, language) {
   if (session.hearing) return null
-  const numbers = readNumbers(text)
+  const numbers = readNumbers(text, language)
   const bare = shortNumber(text, numbers)
   const prior = session.steps.at(-1)
   if (bare !== null && prior?.status === 'error' && session.localChecks &&
       prior.expectedResult === product(lesson) && session.steps.slice(0, -1).every(row => row.status === 'verified')) {
     const row = checkedRow(prior.id, prior.quote, prior.equation.split('=')[0], bare)
     const ready = row.status === 'verified'
-    return {
-      ...session, ready, prompt: ready ? 'हाँ, अब हिसाब सही है।' : session.prompt,
+    const corrected = {
+      ...session, ready, showHint: false,
       answer: { quote: text, value: bare }, lastUtterance: text, history: [...session.history, text],
       steps: [...session.steps.slice(0, -1), { ...row, correctionQuote: text }]
     }
+    return { ...corrected, prompt: localFeedback(lesson, corrected, 'hi') }
   }
   if (session.steps.length || (session.history.length && !session.awaitingMethod)) return null
   const next = { ...session, history: [...session.history, text], lastUtterance: text, awaitingMethod: true }
-  if (bare !== null) return { ...next, answer: { quote: text, value: bare }, prompt: 'ये कैसे निकाला?' }
+  if (bare !== null) return { ...next, answer: { quote: text, value: bare }, prompt: 'ये कैसे निकाला?', promptEn: 'How did you work that out?' }
   const { rate: n, quantity: q } = lesson
   const steps = expressionRows(text, n, q) || spokenRows(text, numbers, n, q)
   if (!steps) return null
@@ -119,20 +120,33 @@ export function localTurn(lesson, text, session) {
   if (session.answer && (session.answer.value !== product(lesson) || (value !== null && value !== session.answer.value))) return null
   if (lesson.item === 'practice') {
     if (steps.length === 1 && /^\d+ × \d+ =/u.test(last.equation)) {
-      return { ...next, answer: value === null ? null : { quote: text, value }, prompt: 'इस गुणा को तुमने मन में कैसे किया?' }
+      return { ...next, answer: value === null ? null : { quote: text, value }, prompt: 'इस गुणा को तुमने मन में कैसे किया?', promptEn: 'How did you multiply those numbers in your head?' }
     }
     if (value === null && !session.answer) return null
   }
   const ready = steps.every(row => row.status === 'verified')
-  let prompt = 'हाँ, ऐसे ' + say(product(lesson)) + ' हुए।'
-  if (last.id === 'correct') {
-    const unit = lesson.item === 'practice' ? '' : ' रुपये'
-    prompt = say(steps[1].expectedResult) + unit + ' ज़्यादा गिन लिए थे, तो वो घटा दिए।'
-  }
-  if (last.id === 'more') prompt = 'तुमने पहले डबल किया, फिर एक बार और जोड़ दिया।'
-  if (last.id === 'twice') prompt = 'तुमने दो बार डबल किया, तो चार बार जोड़ने जितना हुआ।'
-  if (!ready) prompt = last.id === 'more' ? say(2 * n) + ' में ' + say(n) + ' और जोड़ो। कितने हुए?' :
-    'आखिरी कदम फिर से जाँचो। कितना हुआ?'
-  return { ...next, ready, steps, prompt, localChecks: true, awaitingMethod: false,
+  const checked = { ...next, ready, steps, localChecks: true, awaitingMethod: false,
     answer: value === null ? session.answer : { quote: text, value } }
+  return { ...checked, prompt: localFeedback(lesson, checked, 'hi') }
+}
+
+export function localFeedback(lesson, { ready, steps }, language) {
+  const en = language === 'en'
+  const last = steps.at(-1)
+  const n = lesson.rate
+  if (!ready) {
+    if (last.id === 'more') return en ? `Add ${n} to ${2 * n}. What do you get?` :
+      say(2 * n) + ' में ' + say(n) + ' और जोड़ो। कितने हुए?'
+    return en ? 'Check your last step again. What do you get?' : 'आखिरी कदम फिर से जाँचो। कितना हुआ?'
+  }
+  if (last.correctionQuote) return en ? 'Yes, that’s right now.' : 'हाँ, अब हिसाब सही है।'
+  if (last.id === 'correct') {
+    const extra = steps[1].expectedResult
+    const money = lesson.item !== 'practice'
+    return en ? `You counted ${extra}${money ? ' rupees' : ''} too much, so you subtracted it.` :
+      say(extra) + (money ? ' रुपये' : '') + ' ज़्यादा गिन लिए थे, तो वो घटा दिए।'
+  }
+  if (last.id === 'more') return en ? 'You doubled the number, then added it once more.' : 'तुमने पहले डबल किया, फिर एक बार और जोड़ दिया।'
+  if (last.id === 'twice') return en ? 'Doubling twice gives you four equal groups.' : 'तुमने दो बार डबल किया, तो चार बार जोड़ने जितना हुआ।'
+  return en ? `Yes, that gives you ${product(lesson)}.` : 'हाँ, ऐसे ' + say(product(lesson)) + ' हुए।'
 }
