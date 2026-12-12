@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, Bus, Check, ChevronDown, CircleHelp, Dices, Headphones,
-  Keyboard, Languages, Lightbulb, LoaderCircle, Mic, NotebookPen, Pencil, Play, RotateCcw,
-  Send, ShoppingBasket, Square, Volume2, VolumeX, X
+  ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, ChevronDown, CircleHelp, Delete, Dices,
+  Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
+  Send, Square, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
@@ -16,11 +16,10 @@ import {
   startRun, takeTurn, visibleRows
 } from './practice.js'
 import { loadBooks, saveBooks, recommendation, recordRun, spokenStory } from './workbook.js'
-import { Avatar, Books, Dialog, Journey, ProblemCard, Summary, Working } from './Notebook.jsx'
+import { Avatar, Books, Dialog, Journey, PracticeInfo, ProblemCard, storyIcons, Summary, Working } from './Notebook.jsx'
 import { copy, CopyContext, useCopy } from './copy.js'
 import './style.css'
 
-const storyIcons = { mangoes: ShoppingBasket, notebooks: NotebookPen, tickets: Bus }
 const waveHeights = [5, 11, 17, 10, 24, 35, 19, 27, 12, 7]
 
 function Wave({ flip }) {
@@ -35,28 +34,54 @@ function StoryPicker({ story, choose, customise, begin, saved, resume, listen, r
     const rate = 11 + (story.rate - 11 + 1 + Math.floor(Math.random() * 88)) % 89
     choose(makeLesson(story.item, rate, 2 + Math.floor(Math.random() * 8)))
   }
-  return <section className="activity picker">
-    <div className="choices">{Object.entries(stories).map(([item, choice]) => {
-      const Icon = storyIcons[item]
-      return <button key={item} aria-pressed={story.item === item}
-        onClick={() => choose(makeLesson(item, choice.rate, choice.quantity))}>
-        <Icon size={18} />{ui.stories[item].title}
-      </button>
-    })}</div>
-    <ProblemCard lesson={story} />
-    <div className="pick-actions">
-      <button className="listen-link" onClick={listen}><Volume2 size={18} />{ui.listen}</button>
-      <button className="listen-link" onClick={shuffle}><Dices size={18} />{ui.shuffle}</button>
-      <button className="listen-link" onClick={customise}><Pencil size={16} />{ui.custom}</button>
+  return <section className="workspace picker">
+    <div className="paper">
+      <ProblemCard lesson={story}>
+        <button className="listen-link" onClick={listen}><Volume2 size={20} />{ui.listen}</button>
+      </ProblemCard>
+      <div className="grid-paper">
+        <h2>{ui.heading}</h2>
+        <div className="choices">{Object.entries(stories).map(([item, choice]) => {
+          const Icon = storyIcons[item]
+          return <button key={item} aria-pressed={story.item === item}
+            onClick={() => choose(makeLesson(item, choice.rate, choice.quantity))}>
+            <Icon size={18} />{ui.stories[item].title}
+          </button>
+        })}</div>
+        <div className="pick-actions">
+          <button className="listen-link" onClick={shuffle}><Dices size={18} />{ui.shuffle}</button>
+          <button className="listen-link" onClick={customise}><Pencil size={16} />{ui.custom}</button>
+        </div>
+      </div>
     </div>
-    {saved && <button className="resume" onClick={resume}>
-      <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
-    </button>}
     <div className="start-area">
-      <button className="button primary start" onClick={begin}><Play size={19} fill="currentColor" />{saved ? ui.newPractice : ui.start}</button>
+      {saved && <button className="resume" onClick={resume}>
+        <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
+      </button>}
       <p>{round && !saved ? ui.newQuestion : ui.howToStart}</p>
+      <button className={'button start ' + (saved ? 'secondary' : 'primary')} onClick={begin}>
+        <Play size={18} fill="currentColor" />{saved ? ui.newPractice : ui.start}
+      </button>
+      <small>{ui.intro}</small>
     </div>
   </section>
+}
+
+function NumberPad({ draft, setDraft, submit }) {
+  const ui = useCopy()
+  return <form className="number-pad" onSubmit={event => { event.preventDefault(); submit(draft) }}>
+    <div className="entry">
+      <input aria-label={ui.answer} placeholder={ui.answer} value={draft} maxLength={4000}
+        onChange={event => setDraft(event.target.value)} autoComplete="off" />
+      <button type="button" aria-label={ui.eraseDigit} onClick={() => setDraft(draft.slice(0, -1))}><Delete size={21} /></button>
+    </div>
+    <div className="keys">
+      {['1', '2', '3', '+', '4', '5', '6', '−', '7', '8', '9', '×', '0', '='].map(key =>
+        <button type="button" key={key} className={'+−×='.includes(key) ? 'operator' : ''}
+          onClick={() => setDraft((draft + key).slice(0, 4000))}>{key}</button>)}
+      <button className="button primary" disabled={!draft.trim()}>{ui.check}<Check size={18} /></button>
+    </div>
+  </form>
 }
 
 function App() {
@@ -331,16 +356,21 @@ function App() {
 
   const customLesson = custom && makeLesson(custom.item, Number(custom.rate), Number(custom.quantity))
   const canHelp = !ready && !run?.session.hearing && !run?.pendingNumber
+  const lastTurn = run?.session.lastUtterance
+  const alreadyShown = run?.coach && (lastTurn === run.coach.rows.at(-1)?.quote || lastTurn === run.coach.wrong?.toString())
+  const transcript = failed?.text || (!alreadyShown && lastTurn)
   const activeMic = <button className={'mic' + (busy ? ' pending' : '')} onClick={mic}
     disabled={busy} aria-pressed={listening} aria-label={listening ? ui.micStop : ui.micStart}>
-    <MicIcon size={30} strokeWidth={2.1} fill={listening && !busy ? 'currentColor' : 'none'} />
+    <MicIcon size={21} strokeWidth={2.1} fill={listening && !busy ? 'currentColor' : 'none'} />
+    {run && !done && !ready && !dialog && !busy && <span>{listening ? ui.micStop : ui.speak}</span>}
   </button>
 
   return <CopyContext.Provider value={ui}>
     <header className="topbar"><div className="topbar-inner">
       <button className="brand" onClick={() => goHome()} aria-label={ui.home}>
-        <img src="/favicon.svg" alt="" />Kaise Kiya<span>?</span>
+        <AudioLines size={22} />Kaise Kiya<span>?</span>
       </button>
+      {!done && <Journey run={run} />}
       <div className="settings">
         <button className="language-toggle" lang={otherLanguage} disabled={busy}
           onClick={() => {
@@ -363,7 +393,7 @@ function App() {
           {data.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
         <button className="my-book" aria-label={ui.books} disabled={checking} onClick={() => showDialog('books')}>
-          <Avatar index={data.active} /><span>{ui.books}</span><ChevronDown size={15} />
+          <Avatar index={data.active} /><BookOpen size={21} /><span>{ui.books}</span><ChevronDown size={15} />
         </button>
       </div>
     </div></header>
@@ -375,70 +405,69 @@ function App() {
         <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.sayAnother}</span></div>
         {micError && <p className="error">{micError}</p>}
       </> : <>
-        <div className="page-heading">
-          {run && <button className="back" onClick={() => goHome()}><ArrowLeft size={17} />{ui.back}</button>}
-          <div className="row-heading">
-            <h1>{run ? ui.phaseTitles[at] : ui.heading}<span className="rays" aria-hidden><i /><i /><i /></span></h1>
-            {run && <span className="phase-count">{at + 1} / 3</span>}
-          </div>
-          {!run && <p>{ui.intro}</p>}
-        </div>
-        <div className="workspace">
-          {!run ? <StoryPicker story={story} choose={value => { stopAudio(); setStory(value) }}
-            customise={() => showDialog('custom')} begin={() => book.saved ? showDialog('replace') : begin(story)}
-            saved={book.saved} resume={resume} listen={() => say(question, 'fixed', true)} round={book.history.length} /> :
-            <section className="activity">
-              <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method} />
-              <Working run={run} reading={reading} read={readStep} disabled={listening || busy} />
-              <section className={'voice-panel' + (listening ? ' is-listening' : '')} ref={panel}>
+        {!run ? <StoryPicker story={story} choose={value => { stopAudio(); setStory(value) }}
+          customise={() => showDialog('custom')} begin={() => book.saved ? showDialog('replace') : begin(story)}
+          saved={book.saved} resume={resume} listen={() => say(question, 'fixed', true)} round={book.history.length} /> :
+          <section className="workspace">
+            <div className="paper">
+              <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method}>
+                <button className="back" aria-label={ui.back} onClick={() => goHome()}><ArrowLeft size={18} /><span>{ui.back}</span></button>
+                {!listening && !busy && !ready && (run.session.history.length > 0 || run.coach?.rows.length > 0) &&
+                  <button className="text-button" aria-label={ui.restart} title={ui.restart} onClick={() => showDialog('restart')}><RotateCcw size={18} /></button>}
+                {!listening && !busy && !ready && <button className="listen-link"
+                  aria-label={prompt === question ? ui.replay : ui.original} onClick={() => say(question, 'fixed', true)}><Volume2 size={21} /></button>}
+              </ProblemCard>
+              <div className="grid-paper">
+                <Working run={run} reading={reading} read={readStep} disabled={listening || busy} />
                 <div className={'reply' + (ready ? ' complete' : '')} role="status">
-                  {ready ? <Check size={21} /> : <Headphones size={20} />}<p>{prompt}</p>
+                  {ready && <Check size={21} />}
+                  <p>{prompt === question ? ui.explain : prompt}</p>
+                  {!listening && !busy && (prompt !== question || ready) &&
+                    <button className={'listen-link' + (speaking ? ' playing' : '')} aria-label={ui.replay}
+                      onClick={() => say(prompt, 'fixed', true)}><Volume2 size={20} /></button>}
                 </div>
-                {ready && <button className="button primary advance" onClick={advance}>
-                  {at === 0 ? ui.sameMethod : at === 1 ? ui.onYourOwn : ui.review}<ArrowRight size={20} />
-                </button>}
-                <div className={ready ? 'command-mic' : 'voice-visual'}>
-                  {!ready && <Wave />}{activeMic}{!ready && <Wave flip />}
-                  {ready && <span>{listening ? ui.listening : ui.sayNext}</span>}
-                </div>
-                {!ready && <h3 aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : listening ? ui.listening : ui.speak}</h3>}
-                {slow && <button className="listen-link" onClick={() => {
-                  stopChecking()
-                  showDialog('methods')
-                }}>{ui.skipWait}</button>}
-                {!ready && !busy && <p className="voice-instruction">{listening ?
-                  (data.autoStop ? ui.pause : ui.tapToStop) :
-                  run.coach ? ui.sayStep : ui.explain}</p>}
-                {interim && <p className="transcript">{interim}</p>}
-                {!ready && !listening && !checking && (failed || run.session.lastUtterance) &&
-                  <p className="transcript"><span>{ui.youSaid}</span> “{failed?.text || run.session.lastUtterance}”</p>}
-                {failed && <p className="error" role="alert"><CircleHelp size={18} />{failed.missingKey ? ui.missingKey : ui.retryPrompt}</p>}
-                {micError && <p className="error" role="alert"><CircleHelp size={18} />{micError}</p>}
-                {!listening && !busy && <div className="actions">
-                  {failed && <button className="button primary" onClick={() => submit(failed.text, failed.details)}><RotateCcw size={17} />{ui.retry}</button>}
-                  <button className={'listen-link' + (speaking ? ' playing' : '')} onClick={() => say(prompt, 'fixed', true)}>
-                    <Volume2 size={18} />{ui.replay}
-                  </button>
-                  {canHelp && <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>}
-                  {!ready && <button className="listen-link" onClick={toggleTyping} aria-expanded={typing}>
-                    {typing ? <X size={17} /> : <Keyboard size={17} />}{typing ? ui.closeTyping : ui.type}
-                  </button>}
+                {!listening && !busy && canHelp && <div className="tools">
+                  <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>
+                  <button className="text-button" onClick={() => showDialog('methods')}><ListOrdered size={17} />{run.coach ? ui.changeMethod : ui.stepByStep}</button>
                 </div>}
-                {typing && !ready && <form className="type-form" onSubmit={event => { event.preventDefault(); submit(draft) }}>
-                  <label htmlFor="typed-turn">{ui.typeLabel}</label>
-                  <textarea id="typed-turn" ref={textBox} rows={2} value={draft} maxLength={4000} onChange={event => setDraft(event.target.value)} disabled={checking} />
-                  <button className="button primary" disabled={checking || !draft.trim()}><Send size={17} />{ui.send}</button>
-                </form>}
-                {!listening && !busy && !ready && <div className="tools">
-                  {canHelp && <button className="text-button" onClick={() => showDialog('methods')}>{run.coach ? ui.changeMethod : ui.stepByStep}</button>}
-                  {prompt !== question && <button className="text-button" onClick={() => say(question, 'fixed', true)}>{ui.original}</button>}
-                  {(run.session.history.length > 0 || run.coach?.rows.length > 0) &&
-                    <button className="text-button" onClick={() => showDialog('restart')}>{ui.restart}</button>}
-                </div>}
-              </section>
-            </section>}
-          <Journey run={run} />
-        </div>
+              </div>
+            </div>
+            <section className={'voice-panel' + (listening ? ' is-listening' : '')} ref={panel}>
+              {ready && <button className="button primary advance" onClick={advance}>
+                {at === 0 ? ui.sameMethod : at === 1 ? ui.onYourOwn : ui.review}<ArrowRight size={20} />
+              </button>}
+              {ready && <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.sayNext}</span></div>}
+              {!ready && (listening || busy) && <>
+                <div className="voice-visual"><Wave />{activeMic}<Wave flip /></div>
+                <h3 aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : ui.listening}</h3>
+              </>}
+              {slow && <button className="listen-link" onClick={() => {
+                stopChecking()
+                showDialog('methods')
+              }}>{ui.skipWait}</button>}
+              {!ready && !busy && listening && <p>{data.autoStop ? ui.pause : ui.tapToStop}</p>}
+              {interim && <p className="transcript">{interim}</p>}
+              {!ready && !listening && !checking && transcript &&
+                <p className="transcript"><span>{ui.youSaid}</span> “{transcript}”</p>}
+              {failed && <p className="error" role="alert"><CircleHelp size={18} />{failed.missingKey ? ui.missingKey : ui.retryPrompt}</p>}
+              {micError && <p className="error" role="alert"><CircleHelp size={18} />{micError}</p>}
+              {!listening && !busy && failed && <button className="button primary" onClick={() => submit(failed.text, failed.details)}><RotateCcw size={17} />{ui.retry}</button>}
+              {!typing && !ready && !listening && !busy && <NumberPad draft={draft} setDraft={setDraft} submit={submit} />}
+              {typing && !ready && <form className="type-form" onSubmit={event => { event.preventDefault(); submit(draft) }}>
+                <label htmlFor="typed-turn">{ui.typeLabel}</label>
+                <textarea id="typed-turn" ref={textBox} rows={2} value={draft} maxLength={4000} onChange={event => setDraft(event.target.value)} disabled={checking} />
+                <button className="button primary" disabled={checking || !draft.trim()}><Send size={17} />{ui.send}</button>
+              </form>}
+              {!listening && !busy && !ready && <div className="input-methods">
+                {activeMic}
+                <button onClick={toggleTyping} aria-expanded={typing}>
+                  {typing ? <X size={18} /> : <Keyboard size={20} />}{typing ? ui.closeTyping : ui.type}
+                </button>
+              </div>}
+              {run.coach && !ready && !busy && !listening && <small>{ui.sayStep}</small>}
+            </section>
+          </section>}
+        <PracticeInfo run={run} />
       </>}
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>

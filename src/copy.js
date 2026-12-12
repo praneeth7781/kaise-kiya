@@ -46,7 +46,7 @@ const labels = {
   pause: ['बोलकर थोड़ा रुको या माइक दबाओ।', 'Pause or tap the mic when you finish.'],
   tapToStop: ['बात पूरी हो जाए तो माइक दबाओ।', 'Tap the mic when you finish.'],
   sayStep: ['माइक दबाओ और इस कदम का जवाब बोलो।', 'Tap the mic and give your answer for this step.'],
-  explain: ['माइक दबाओ और अपना तरीका समझाओ।', 'Tap the mic and explain how you worked it out.'],
+  explain: ['बोलकर या लिखकर अपना तरीका बताओ।', 'Explain how you worked it out by speaking or typing.'],
   youSaid: ['तुमने कहा', 'You said'],
   missingKey: ['ऑनलाइन शिक्षक के लिए सर्वर पर API key चाहिए। एक-एक कदम करके देखो।', 'The online tutor needs a server API key. Try solving it step by step.'],
   retry: ['फिर कोशिश करें', 'Try again'],
@@ -56,6 +56,8 @@ const labels = {
   type: ['लिखकर बताएँ', 'Type answer'],
   typeLabel: ['अपना जवाब हिंदी या Hinglish में लिखो', 'Type your answer in English'],
   send: ['जवाब भेजें', 'Send answer'],
+  check: ['जाँचो', 'Check'],
+  eraseDigit: ['पिछला अक्षर मिटाओ', 'Delete previous character'],
   changeMethod: ['दूसरा तरीका', 'Another way'],
   stepByStep: ['एक-एक कदम सीखो', 'Learn step by step'],
   original: ['मूल सवाल सुनें', 'Hear the original question'],
@@ -79,7 +81,14 @@ const labels = {
   restartBody: ['सिर्फ़ इस सवाल के कदम मिटेंगे।', 'Only the steps for this question will be erased.'],
   erase: ['मिटाएँ', 'Erase'],
 
-  ticket: ['बस टिकट', 'Bus ticket'],
+  unitPrice: [
+    (item, rate) => ({
+      mangoes: `आम ₹${rate} किलो हैं।`, notebooks: `एक कॉपी ₹${rate} की है।`, tickets: `एक टिकट ₹${rate} का है।`
+    })[item],
+    (item, rate) => ({
+      mangoes: `Mangoes cost ₹${rate} a kilo.`, notebooks: `One notebook costs ₹${rate}.`, tickets: `One ticket costs ₹${rate}.`
+    })[item]
+  ],
   chooseMethod: ['अपना तरीका चुनो', 'Choose your method'],
   guided: ['एक-एक कदम बोलकर बताओ।', 'Talk through one step at a time.'],
   solo: ['कॉपी में हल करो। फिर जवाब और तरीका बोलो।', 'Solve it on paper. Then share your answer and method.'],

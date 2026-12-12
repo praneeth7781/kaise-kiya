@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import {
-  ArrowRight, BookOpen, Bus, Check, CheckCheck, ChevronRight, Headphones, Leaf,
-  Lightbulb, NotebookPen, Sparkle, Star, Sun, Trash2, Volume2, X
+  ArrowRight, Bus, Check, CheckCheck, ChevronRight, Headphones, Leaf,
+  Lightbulb, NotebookPen, Star, Store, Sun, Trash2, Volume2, X
 } from 'lucide-react'
 import { product } from './lesson.js'
 import { identifyMethod } from './coaching.js'
@@ -13,15 +13,10 @@ export function Avatar({ index }) {
   return <span className={'avatar avatar-' + index}><Icon size={21} aria-hidden /></span>
 }
 
-function Illustration({ item }) {
-  const ui = useCopy()
-  return <div className={'problem-art ' + item} aria-hidden>
-    <Sparkle className="twinkle one" /><Sparkle className="twinkle two" />
-    <div className="art-shadow" />
-    {item === 'mangoes' && <img src="/mango-crate.webp" alt="" width="900" height="600" />}
-    {item === 'notebooks' && <div className="book-stack"><span /><span /><span><NotebookPen /></span></div>}
-    {item === 'tickets' && <div className="bus-ticket"><Bus /><span>{ui.ticket}</span></div>}
-  </div>
+export const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus }
+
+function Highlight({ text }) {
+  return text.split(/(₹?\d+)/).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)
 }
 
 function Groups({ rate, coach }) {
@@ -39,25 +34,27 @@ function Groups({ rate, coach }) {
   </div>
 }
 
-export function ProblemCard({ lesson, phase, coach, method }) {
+export function ProblemCard({ lesson, phase, coach, method, children }) {
   const ui = useCopy()
   const { rate, quantity, item } = lesson
-  if (item === 'practice') return <section className={'problem abstract ' + phase}>
-    <div className="problem-copy">
-      <span className="question-label">{phase === 'guided' ? ui.methods[method] : ui.chooseMethod}</span>
-      <h2>{quantity} × {rate}</h2>
-      <p>{phase === 'guided' ? ui.guided : ui.solo}</p>
+  const practice = item === 'practice'
+  const Icon = practice ? NotebookPen : storyIcons[item]
+  const label = practice ? (phase === 'guided' ? ui.methods[method] : ui.chooseMethod) : ui.stories[item].title
+  return <section className="problem">
+    <div className="row-heading">
+      <span className="question-label"><Icon size={19} />{label}</span>
+      {children}
     </div>
-    {phase === 'guided' ? <Groups rate={rate} coach={coach} /> : <NotebookPen className="paper-doodle" aria-hidden />}
-  </section>
-  const story = ui.stories[item]
-  return <section className={'problem story-card ' + item}>
-    <div className="problem-copy">
-      <h2>{story.title}</h2>
-      <div className="problem-math"><span><b>₹{rate}</b><small> / {story.unit}</small></span></div>
-      <p>{ui.cost(item, quantity)}</p>
-    </div>
-    <Illustration item={item} />
+    {practice ? <div className="abstract">
+      <div>
+        <h1>{quantity} × {rate}</h1>
+        <p>{phase === 'guided' ? ui.guided : ui.solo}</p>
+      </div>
+      {phase === 'guided' && <Groups rate={rate} coach={coach} />}
+    </div> : <h1>
+      <Highlight text={ui.unitPrice(item, rate)} /> <br />
+      <Highlight text={ui.cost(item, quantity)} />
+    </h1>}
   </section>
 }
 
@@ -65,35 +62,34 @@ export function Journey({ run }) {
   const ui = useCopy()
   const position = run ? phases.indexOf(run.phase) : 0
   const done = position + Number(!!run?.session.ready)
+  return <ol className="roadmap" aria-label={ui.progressLabel}>
+    {ui.phaseTitles.map((title, i) => <li key={title} className={i < done ? 'checked' : i === position ? 'current' : ''}
+      aria-current={i === position ? 'step' : undefined}>
+      <span className="step-pin">{i < done ? <Check size={15} strokeWidth={3} /> : i + 1}</span>
+      <span>{title}</span>
+    </li>)}
+  </ol>
+}
+
+export function PracticeInfo({ run }) {
+  const ui = useCopy()
+  const done = run ? phases.indexOf(run.phase) + Number(run.session.ready) : 0
   const next = run?.guided
   const hints = [
     ui.firstHint,
     next ? next.quantity + ' × ' + next.rate + ' · ' + ui.methods[run.phase === 'guided' && run.coach ? run.coach.method : run.method] : ui.secondHint,
     ui.thirdHint
   ]
-  return <aside className="sidebar">
-    <section className="notebook" aria-label={ui.progressLabel}>
-      <div className="binding" aria-hidden>{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div>
-      <h2><BookOpen size={23} aria-hidden />{ui.steps}</h2>
-      <ol className="roadmap">
-        {ui.phaseTitles.map((title, i) => <li key={title} className={i < done ? 'checked' : i === position ? 'current' : 'waiting'}
-          aria-current={i === position ? 'step' : undefined}>
-          <span className="step-pin">{i < done ? <Check size={18} strokeWidth={3} /> : i + 1}</span>
-          <div><strong>{title}</strong><p>{hints[i]}</p></div>
-        </li>)}
-      </ol>
-      <div className="progress-info"><span>{ui.progress}</span><b>{done} / 3</b></div>
-      <div className="progress-track" role="progressbar" aria-label={ui.completed} aria-valuemin={0} aria-valuemax={3} aria-valuenow={done}>
-        <span style={{ width: (done / 3 * 100) + '%' }} />
-      </div>
-    </section>
-    <section className="memo">
-      <span className="tape" aria-hidden />
-      <div className="memo-heading"><Lightbulb size={24} aria-hidden /><h2>{ui.commands}</h2></div>
-      <p>{ui.repeatHint}</p>
-      <p>{ui.changeNext}</p>
-      <p>{ui.teachDouble}</p>
-    </section>
+  return <aside className="practice-info">
+    <details>
+      <summary><NotebookPen size={18} />{ui.steps} · {done} / {phases.length}<ChevronRight size={16} /></summary>
+      <ol>{ui.phaseTitles.map((title, i) => <li key={title}><strong>{title}</strong> · {hints[i]}</li>)}</ol>
+      <label>{ui.progress} <progress aria-label={ui.completed} value={done} max={phases.length} /></label>
+    </details>
+    <details>
+      <summary><Lightbulb size={18} />{ui.commands}<ChevronRight size={16} /></summary>
+      <p>{ui.repeatHint} · {ui.changeNext} · {ui.teachDouble}</p>
+    </details>
   </aside>
 }
 
@@ -104,7 +100,7 @@ export function Working({ run, reading, read, disabled }) {
   const lesson = activeLesson(run)
   const current = coach?.plan[coach.index]
   const complete = session.ready
-  if (!rows.length && !current && !session.history.length) return null
+  if (!rows.length && !current) return <h3><NotebookPen size={18} />{ui.yourWork}</h3>
   const method = coach?.method || identifyMethod(rows, lesson)
   return <section className="method">
     {run.phase === 'guided' && coach && !coach.index && coach.method === run.method &&
