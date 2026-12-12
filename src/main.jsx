@@ -18,7 +18,7 @@ import {
 import { useFamily } from './useFamily.js'
 import { FamilyPanel, familyTitle } from './Family.jsx'
 import { recommendation, recordRun, recordTeaching, spokenStory } from './workbook.js'
-import { Avatar, Books, Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
+import { Avatar, Books, Dialog, Journey, LearnerNames, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Chiku, MethodBook, Neighbourhood, Teaching } from './Neighbourhood.jsx'
 import { startTeaching, teachingPrompt, teachTurn, interpretTeaching } from './teaching.js'
 import { inviteNotation, notationTurn } from './notation.js'
@@ -108,6 +108,7 @@ function Practice({ family }) {
   const otherLanguage = language === 'hi' ? 'en' : 'hi'
   const ui = copy[language]
   const book = data.books[data.active]
+  const name = data.names?.[data.active]
   const [story, setStory] = useState(() => recommendation(book).story)
   const [run, setRun] = useState(() => book.saved)
   const [dialog, setDialog] = useState(null)
@@ -279,7 +280,7 @@ function Practice({ family }) {
   }
 
   function selectBook(index) {
-    if (data.active === index) return
+    if (data.active === index) return showDialog(null)
     const next = { ...data, active: index }
     setData(next)
     goHome(next)
@@ -447,8 +448,9 @@ function Practice({ family }) {
           }}>
           {data.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
-        <button className="my-book" aria-label={ui.books} disabled={checking} onClick={() => showDialog('books')}>
-          <Avatar index={data.active} /><BookOpen size={21} /><span>{ui.books}</span><ChevronDown size={15} />
+        <button className="my-book" aria-label={name ? name + ' · ' + ui.books : ui.books} aria-haspopup="dialog"
+          disabled={checking} onClick={() => showDialog('books')}>
+          <Avatar index={data.active} /><bdi className={name ? undefined : 'unnamed'}>{name || ui.books}</bdi><ChevronDown size={15} />
         </button>
       </div>
     </div></header>
@@ -457,7 +459,7 @@ function Practice({ family }) {
       {!online && <p className="error">{ui.offline}</p>}
       {family.id && ['expired','conflict','failed'].includes(family.status) &&
         <button className="error" disabled={busy} onClick={() => showDialog('family')}>
-          {language === 'en' ? 'Sync paused · Review family notebooks' : 'सिंक रुका है · परिवार की कॉपियाँ देखें'}
+          {language === 'en' ? 'Sync paused · Review family profiles' : 'सिंक रुका है · परिवार की प्रोफ़ाइल देखें'}
         </button>}
       {done ? <>
         <Summary attempts={run.attempts} another={advance} home={() => goHome()}>
@@ -539,7 +541,7 @@ function Practice({ family }) {
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
     {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, family: familyTitle(language), methods: ui.methodTitle, teach: ui.teach,
-      iosInstall: ui.install, browserInstall: ui.install,
+      iosInstall: ui.install, browserInstall: ui.install, names: ui.editNames,
       erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
       close={() => { if (family.status !== 'busy') showDialog(null) }}>
       {dialog === 'iosInstall' && <div className="install-help">
@@ -558,7 +560,9 @@ function Practice({ family }) {
         {!listening && !busy && <NumberPad draft={draft} setDraft={setDraft} submit={submit} />}
       </Teaching>}
       {dialog === 'family' && <FamilyPanel family={family} back={() => showDialog('books')} />}
+      {dialog === 'names' && <LearnerNames family={family} back={() => showDialog('books')} />}
       {dialog === 'books' && <Books data={data} family={family} openFamily={() => showDialog('family')} switchBook={selectBook} erase={() => showDialog('erase')}
+        editNames={() => showDialog('names')}
         toggleAuto={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} />}
       {dialog === 'custom' && <>
         <p className="muted">{ui.storyExample}</p>
@@ -583,7 +587,7 @@ function Practice({ family }) {
       </>}
       {['erase', 'replace', 'restart'].includes(dialog) && <>
         <p>{dialog === 'erase' ? (family.id
-          ? (language === 'en' ? 'Syncing will clear this family notebook on every device.' : 'सिंक करने पर यह कॉपी सभी डिवाइस से मिट जाएगी।')
+          ? (language === 'en' ? 'Syncing will erase this child’s practice on every device.' : 'सिंक करने पर इस बच्चे का अभ्यास सभी डिवाइस से मिट जाएगा।')
           : ui.eraseBody) :
           dialog === 'replace' ? ui.replaceBody : ui.restartBody}</p>
         <div className="actions">

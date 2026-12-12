@@ -54,7 +54,7 @@ small, .muted, .step-note, .history, .previous-work { color: var(--muted); font-
 .brand span, .language-toggle { color: var(--accent); }
 .settings { gap: 4px; font-size: .94rem; }
 .my-book { padding: 4px; }
-.my-book > svg:first-of-type { display: none; }
+.my-book bdi { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sound-toggle { width: 44px; }
 .avatar, .step-pin { display: grid; place-items: center; border-radius: 50%; flex: none; }
 .avatar { width: 34px; height: 34px; }
@@ -102,8 +102,12 @@ mark { color: inherit; font-weight: 750; background: linear-gradient(178deg, tra
 }
 .grid-paper h3 { font: inherit; font-weight: 620; color: var(--muted); }
 .picker h2 { font-size: 1.35rem; }
-.profiles { display: flex; gap: 10px; }
-.profiles button { background: white; border: 1px solid var(--line); flex: 1; padding: 12px 6px; font-size: .95rem; }
+.profiles { display: flex; gap: 10px; margin-top: 12px; }
+.profiles button {
+  background: white; border: 1px solid var(--line); flex: 1; min-width: 0;
+  flex-direction: column; justify-content: flex-start; padding: 12px 6px; font-size: .95rem;
+}
+.profiles button:hover { background: var(--desk); }
 .profiles [aria-pressed=true] { background: var(--soft); border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .pick-actions, .tools { justify-content: space-between; margin: auto -8px 0; flex-wrap: wrap; gap: 0 6px; }
 .start-area, .voice-panel, .type-form, .number-pad { display: grid; gap: 14px; align-content: center; min-width: 0; }
@@ -118,7 +122,7 @@ mark { color: inherit; font-weight: 750; background: linear-gradient(178deg, tra
 .resume { text-align: left; justify-content: space-between; }
 .resume small { display: block; color: inherit; margin-top: 6px; font-weight: 500; }
 
-.entry, textarea, .fields input, .fields select { background: white; border: 1px solid #b0c2df; border-radius: 12px; padding: 10px; min-width: 0; width: 100%; }
+.entry, textarea, .fields input, .fields select, .learner-names input { background: white; border: 1px solid #b0c2df; border-radius: 12px; padding: 10px; min-width: 0; width: 100%; }
 .entry { display: flex; align-items: center; padding: 5px 4px 5px 14px; border: 1.5px solid var(--accent); }
 .entry:focus-within { box-shadow: 0 0 0 3px #2259be25; }
 .entry input { min-width: 0; flex: 1; font-weight: 640; font-size: 1.35rem; outline: none; border: none; padding: 0; }
@@ -198,7 +202,7 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
 .sheet { padding: 22px; }
 .sheet .row-heading { margin-bottom: 14px; }
 .icon-button { width: 44px; margin-right: -8px; }
-.profiles { margin-bottom: 12px; }
+.learner-names label { display: flex; align-items: center; gap: 10px; margin-top: 12px; white-space: nowrap; }
 .auto { margin: 14px 0 20px; }
 .auto input { flex: none; width: 18px; height: 18px; }
 .review { padding-block: 12px; border-bottom: 1px solid var(--line); }
@@ -257,26 +261,32 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
 @media (max-width: 600px) {
   .brand { font-size: 1.35rem; }
   .brand svg { width: 29px; height: 29px; margin-right: 6px; }
-  .my-book > span, .my-book > svg:last-child { display: none; }
-  .my-book > svg:first-of-type { display: block; }
+  .my-book { gap: 3px; font-size: .85rem; }
+  .my-book bdi { max-width: max(64px, 20vw); }
+  .my-book .unnamed { white-space: normal; line-height: 1.2; }
   .settings { gap: 0; }
   .language-toggle { padding-inline: 6px; font-size: .86rem; }
-  .my-book { width: 44px; }
   .roadmap { gap: 6px; font-size: .84rem; }
   .roadmap li { gap: 5px; }
   .roadmap li:not([aria-current]) span + span { display: none; }
   .roadmap li + li::before { width: 12px; }
   .step-pin { width: 21px; height: 21px; }
   .sheet { padding: 16px; }
-  .profiles button { flex-direction: column; padding: 8px 3px; }
+  .profiles button { padding: 8px 3px; }
   .results summary { font-size: .9rem; }
   .results summary b { font-size: 1rem; }
   .results small { font-size: .8rem; }
   .fields { grid-template-columns: 1fr 1fr; }
   .fields label:first-child { grid-column: 1 / -1; }
 }
-@media (max-width: 390px) {
+@media (max-width: 460px) {
+  .my-book .avatar { display: none; }
   .language-toggle svg { display: none; }
+}
+@media (max-width: 360px) {
+  .brand svg { display: none; }
+}
+@media (max-width: 390px) {
   .brand { font-size: 1.2rem; }
   .paper { --pad: 12px; }
   .input-methods button { font-size: .85rem; }

@@ -4,7 +4,7 @@ import { useCopy } from './copy.js'
 import { minPasswordLength, maxPasswordLength, validPassword } from './password.js'
 import './family.css'
 
-export const familyTitle = language => language === 'en' ? 'Family sync' : 'परिवार की कॉपियाँ'
+export const familyTitle = language => language === 'en' ? 'Family sync' : 'परिवार की प्रोफ़ाइल'
 
 function summary({ id, status, dirty, online }, en) {
   if (!id) return en ? 'Parents · Sign in or create an account' : 'माता-पिता साइन इन करें या खाता बनाएँ'
@@ -12,7 +12,7 @@ function summary({ id, status, dirty, online }, en) {
   if (status === 'conflict') return en ? 'Changes on another device' : 'दूसरे डिवाइस पर बदलाव हुए हैं'
   if (!online || status === 'failed') return en ? 'Sync paused · Try again' : 'सिंक रुका है · फिर कोशिश करें'
   if (dirty || status !== 'idle') return en ? 'Syncing…' : 'सिंक हो रहा है…'
-  return en ? 'All three notebooks synced' : 'तीनों कॉपियाँ सिंक हो गईं'
+  return en ? 'All three profiles synced' : 'तीनों प्रोफ़ाइल सिंक हो गईं'
 }
 
 export function FamilyLink({ family, open }) {
@@ -40,7 +40,7 @@ function Password({ name, label, creating, en }) {
 }
 
 export function FamilyPanel({ family, back }) {
-  const { language } = useCopy()
+  const { language, books } = useCopy()
   const en = language === 'en'
   const { id, status, account, online, dirty } = family
   const [page, setPage] = useState(id ? 'home' : 'join')
@@ -95,7 +95,7 @@ export function FamilyPanel({ family, back }) {
       else if (err.message === '401') open('home')
       else if (err.message === '429') setError(en ? 'Please wait five minutes before trying again.' : 'पाँच मिनट बाद फिर कोशिश करें।')
       else if (err.message === '409') setError(en ? 'That username is taken. Try another or sign in.' : 'यह यूज़रनेम पहले से है। दूसरा चुनें या साइन इन करें।')
-      else setError(en ? 'Couldn’t connect. Your notebooks are still here.' : 'कनेक्शन नहीं मिला। आपकी कॉपियाँ यहीं हैं।')
+      else setError(en ? 'Couldn’t connect. Your profiles are still here.' : 'कनेक्शन नहीं मिला। आपकी प्रोफ़ाइल यहीं हैं।')
     }
   }
 
@@ -104,10 +104,10 @@ export function FamilyPanel({ family, back }) {
       <div className="family-account"><strong>{family.username}</strong><small role="status">{summary(family, en)}</small></div>
       {changed && <p role="status">{en ? 'Password changed. Other devices are signed out.' : 'पासवर्ड बदल गया। बाकी डिवाइस साइन आउट हो गए।'}</p>}
       {status === 'conflict' ? <>
-        <p>{en ? 'Choose which version of all three notebooks to keep. The other version will be replaced.' :
-          'तीनों कॉपियों का कौन सा वर्ज़न रखें? दूसरा हट जाएगा।'}</p>
-        <button className="button" type="button" onClick={() => family.resolve(false)}>{en ? 'Use cloud notebooks' : 'क्लाउड वाली कॉपियाँ रखें'}</button>
-        <button className="button" type="button" disabled={!online} onClick={() => family.resolve(true)}>{en ? 'Keep this device’s notebooks' : 'इस डिवाइस की कॉपियाँ रखें'}</button>
+        <p>{en ? 'Choose which version of all three profiles to keep. The other version will be replaced.' :
+          'तीनों प्रोफ़ाइल का कौन सा वर्ज़न रखें? दूसरा हट जाएगा।'}</p>
+        <button className="button" type="button" onClick={() => family.resolve(false)}>{en ? 'Use cloud profiles' : 'क्लाउड वाली प्रोफ़ाइल रखें'}</button>
+        <button className="button" type="button" disabled={!online} onClick={() => family.resolve(true)}>{en ? 'Keep this device’s profiles' : 'इस डिवाइस की प्रोफ़ाइल रखें'}</button>
       </> : status === 'expired' ?
         <button className="button primary" type="button" disabled={!online} onClick={() => open('join')}>{en ? 'Sign in again' : 'फिर से साइन इन करें'}</button>
         : <button type="button" className="button primary" disabled={busy || !online} onClick={family.refresh}>
@@ -117,18 +117,18 @@ export function FamilyPanel({ family, back }) {
       {status !== 'expired' && <button type="button" className="danger" disabled={busy || !online} onClick={() => open('delete')}>
         {en ? 'Delete family account' : 'परिवार का खाता मिटाएँ'}</button>}
     </>}
-    {page === 'leave' && <><p>{en ? 'This removes the family copy on this device. Your guest notebooks will be here when you sign out.' :
-      'इस डिवाइस से परिवार की कॉपियाँ हट जाएँगी। फिर आपको गेस्ट कॉपियाँ दिखेंगी।'}</p>
+    {page === 'leave' && <><p>{en ? 'This removes the family copy on this device. Your guest profiles will be here when you sign out.' :
+      'इस डिवाइस से परिवार की प्रोफ़ाइल हट जाएँगी। फिर आपको गेस्ट प्रोफ़ाइल दिखेंगी।'}</p>
       {(dirty || status === 'conflict') && <p className="error">{en ? 'Unsynced changes will be lost.' : 'जो बदलाव सिंक नहीं हुए हैं, वे मिट जाएँगे।'}</p>}
     </>}
     {page !== 'home' && page !== 'leave' && <>
-      {page === 'delete' && <p>{en ? 'Confirm your password to delete all three cloud notebooks and revoke every session. Local guest copies stay on their devices.' :
-        'क्लाउड से तीनों कॉपियाँ हमेशा के लिए मिटाने और सभी डिवाइस से साइन आउट करने के लिए पासवर्ड डालें। गेस्ट कॉपियाँ अलग रहेंगी।'}</p>}
+      {page === 'delete' && <p>{en ? 'Confirm your password to delete all three cloud profiles and revoke every session. Local guest copies stay on their devices.' :
+        'क्लाउड से तीनों प्रोफ़ाइल हमेशा के लिए मिटाने और सभी डिवाइस से साइन आउट करने के लिए पासवर्ड डालें। गेस्ट प्रोफ़ाइल अलग रहेंगी।'}</p>}
       {page === 'password' && <p>{en ? 'Changing your password signs out your other devices.' : 'पासवर्ड बदलने से बाकी डिवाइस साइन आउट हो जाएँगे।'}</p>}
-      {!id && <p>{create ? (en ? 'For parents. Save all three notebooks, maths steps, mistakes and settings. Recordings, conversations and photos stay out of the account.' :
-        'माता-पिता के लिए। तीनों कॉपियों के हिसाब, गलतियाँ और सेटिंग्स सेव होंगी। आवाज़, बातचीत और फ़ोटो सिंक नहीं होंगी।') :
-        (en ? 'Parents can sign in to continue on another phone. Guest notebooks stay separate on this device.' :
-          'माता-पिता साइन इन करके दूसरे फ़ोन पर भी अभ्यास जारी रख सकते हैं। गेस्ट कॉपियाँ इस डिवाइस पर अलग रहेंगी।')}</p>}
+      {!id && <p>{create ? (en ? 'For parents. Sync children’s names, maths steps, mistakes and settings. Recordings, conversations and photos stay out of the account.' :
+        'माता-पिता के लिए। बच्चों के नाम, हिसाब, गलतियाँ और सेटिंग्स सिंक होंगी। आवाज़, बातचीत और फ़ोटो सिंक नहीं होंगी।') :
+        (en ? 'Parents can sign in to continue on another phone. Guest profiles stay separate on this device.' :
+          'माता-पिता साइन इन करके दूसरे फ़ोन पर भी अभ्यास जारी रख सकते हैं। गेस्ट प्रोफ़ाइल इस डिवाइस पर अलग रहेंगी।')}</p>}
       <label>{en ? 'Parent username' : 'माता-पिता का यूज़रनेम'}
         <input name="username" required maxLength={30} readOnly={!!id} defaultValue={family.username || ''} autoComplete="username" autoCapitalize="none" spellCheck={false}/>
         {create && <small>{en ? 'Choose a nickname with 3–30 letters (a–z), numbers or _.' : 'कोई छोटा नाम चुनें। 3–30 अक्षर रखें (a–z, 0–9 या _ )।'}</small>}
@@ -145,6 +145,6 @@ export function FamilyPanel({ family, back }) {
     {!id && <button className="listen-link" type="button" disabled={busy} onClick={() => open(create ? 'join' : 'create')}>
       {create ? labels.join : labels.create}</button>}
     {id && page !== 'home' && <button type="button" className="text-button" disabled={busy} onClick={() => open('home')}>{en ? 'Back' : 'वापस'}</button>}
-    {page === 'home' && <button type="button" className="text-button" disabled={busy} onClick={back}>{en ? 'My notebook' : 'मेरी कॉपी'}</button>}
+    {page === 'home' && <button type="button" className="text-button" disabled={busy} onClick={back}>{books}</button>}
   </form>
 }

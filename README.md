@@ -2,7 +2,7 @@
 
 <img src="public/mango-crate.webp" alt="A crate of mangoes from the lesson" width="150" align="right">
 
-Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. Use **English** or **हिन्दी** in the top bar to switch languages at any step. Hindi is the default. The language setting applies to all three notebooks. Switching keeps the current exercise and the learner’s own words intact.
+Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. Use **English** or **हिन्दी** in the top bar to switch languages at any step. Hindi is the default. The language setting applies to all three profiles. Switching keeps the current exercise and the learner’s own words intact.
 
 Start with mangoes, notebooks or bus tickets. Use **My question** or **अपना सवाल** to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
 
@@ -13,18 +13,20 @@ Start with mangoes, notebooks or bus tickets. Use **My question** or **अपन
 
 The neighbourhood keeps all three places open. The next question uses the last method, requests for assistance, recent prices and recorded errors. For example, a learner who applied a per-item adjustment just once gets another opportunity to count the total extra. Exercise numbers are generated locally. Progress describes observed practice and makes no estimate of mastery.
 
-**My notebook** or **मेरी कॉपी** switches between Sun, Star and Leaf. Guest notebooks stay in this browser. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript from the saved notebook. Each notebook tracks visit counts, independent strategies and the methods taught to Chiku. Use **Clear this notebook** or **इस कॉपी का अभ्यास मिटाएँ** to clear one notebook.
+Open **Who’s learning?** or **कौन सीख रहा है?** in the top bar. Choose **Edit names** or **नाम बदलें** to enter a first name or nickname for each child. Leave any field blank to use its numbered label. Tap a child’s name to switch profiles. Renaming keeps the same avatar and practice history.
+
+Guest profiles stay in this browser. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript. Each profile tracks visit counts, independent strategies and the methods taught to Chiku. **Clear this child’s practice** removes that child’s progress and keeps their name.
 
 For photos, choose an image cropped to the arithmetic with no names or faces. The browser resizes it and re-encodes it as JPEG. Only **Read photo** sends the image to the configured OpenAI model with `store: false`. Review the editable transcription before confirming. The app checks arithmetic locally and keeps photos and transcribed lines out of saved notebooks. A model with image input is required for this optional feature. Unclear photos can be skipped.
 
 ## Parent sign-in and family sync
 
-Guest practice needs no account. On the home screen, select **Parent sign in** or **माता-पिता साइन इन करें**. You can also open **My notebook → Family sync**.
+Guest practice needs no account. On the home screen, select **Parent sign in** or **माता-पिता साइन इन करें**. You can also open **Who’s learning? → Family sync**.
 
-- Creating an account copies all three guest notebooks into a new family. Choose a parent nickname and a password of at least 8 characters. Save the password somewhere private. You can change it while signed in with your current password. There is no email or phone recovery.
-- Signing in to an existing family loads that family separately. Sign out on a shared device to clear its family cache and return to guest notebooks. Device sessions last 30 days. Changing the password revokes other device sessions.
-- The server stores settings, up to 24 summaries per learner, equations, mistakes, hints, strategies, Chiku progress and one checkpoint per learner. It excludes recordings, photos, transcripts and model replies. On another device you can continue guided steps. Repeat an unfinished free-form explanation there.
-- Local practice continues offline. The app checks for changes on launch, after reconnecting and on **Sync now**. A conflicting save prompts a choice between the two versions of the three notebooks. Clearing a family notebook syncs the deletion. Deleting the account requires the password and removes all cloud notebooks. Local copies on other devices and independent guest notebooks must be cleared on those devices.
+- Creating an account copies all three guest profiles into a new family. Choose a parent nickname and a password of at least 8 characters. Save the password somewhere private. You can change it while signed in with your current password. There is no email or phone recovery.
+- Signing in to an existing family loads that family separately. Sign out on a shared device to clear its family cache and return to guest profiles. Device sessions last 30 days. Changing the password revokes other device sessions.
+- The server stores optional child names, settings, up to 24 summaries per learner, equations, mistakes, hints, strategies, Chiku progress and one checkpoint per learner. It excludes recordings, photos, transcripts and model replies. On another device you can continue guided steps. Repeat an unfinished free-form explanation there.
+- Local practice continues offline. The app checks for changes on launch, after reconnecting and on **Sync now**. A conflicting save prompts a choice between the two versions of the three profiles. Clearing a child’s practice removes that progress on all synced devices. Deleting the account requires the password and removes all cloud profiles. Local copies on other devices and independent guest profiles must be cleared on those devices.
 
 ### Optional PostgreSQL setup
 

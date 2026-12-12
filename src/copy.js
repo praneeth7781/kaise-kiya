@@ -2,7 +2,6 @@ import { createContext, useContext } from 'react'
 import { stories } from './lesson.js'
 import { methods } from './coaching.js'
 import { phaseTitles } from './practice.js'
-import { learners } from './workbook.js'
 
 const labels = {
   pageTitle: ['आज का अभ्यास', 'Today’s practice'],
@@ -15,7 +14,12 @@ const labels = {
   installMenu: ['ब्राउज़र का मेन्यू खोलकर “ऐप इंस्टॉल करें” चुनें।', 'Open the browser menu and choose Install app.'],
   soundOn: ['आवाज़ चालू करें', 'Turn sound on'],
   soundOff: ['आवाज़ बंद करें', 'Turn sound off'],
-  books: ['मेरी कॉपी', 'My notebook'],
+  books: ['कौन सीख रहा है?', 'Who’s learning?'],
+  child: [n => `बच्चा ${n}`, n => `Child ${n}`],
+  editNames: ['नाम बदलें', 'Edit names'],
+  nameHint: ['बच्चे का नाम या घर का नाम लिखें। बाकी जगह खाली छोड़ सकते हैं।', 'Enter a first name or nickname for each child. You can leave the rest blank.'],
+  saveNames: ['नाम सेव करें', 'Save names'],
+  cancel: ['रद्द करें', 'Cancel'],
   storageError: ['इस डिवाइस पर अभ्यास सेव नहीं हो पाया।', 'We couldn’t save your practice on this device.'],
   offline: ['इंटरनेट बंद है। अभी लिखकर या एक-एक कदम में अभ्यास करो।', 'You’re offline. Type your answer or try a step at a time.'],
   back: ['वापस', 'Back'],
@@ -78,7 +82,7 @@ const labels = {
 
   customTitle: ['अपना सवाल बनाओ', 'Make a question'],
   methodTitle: ['कैसे करना है?', 'How would you like to solve it?'],
-  eraseTitle: ['इस कॉपी का अभ्यास मिटाएँ?', 'Clear this notebook?'],
+  eraseTitle: ['इस बच्चे का अभ्यास मिटाएँ?', 'Clear this child’s practice?'],
   replaceTitle: ['नया अभ्यास शुरू करें?', 'Start a new round?'],
   restartTitle: ['यह सवाल फिर से करें?', 'Start this question over?'],
   storyExample: ['दाम और गिनती बोलो। जैसे “पैंतीस रुपये की चार कॉपियाँ”।', 'Say the price and quantity, like “four notebooks at thirty-five rupees each”.'],
@@ -89,8 +93,8 @@ const labels = {
   range: ['दाम 11 से 99 और गिनती 2 से 9 के बीच रखो।', 'Choose a price from 11 to 99 and a quantity from 2 to 9.'],
   selectStory: ['यह सवाल चुनो', 'Use this question'],
   methodIntro: ['इस सवाल को शुरू से, एक-एक कदम करके हल करेंगे।', 'We’ll start this question from the beginning and solve it one step at a time.'],
-  eraseBody: ['इस डिवाइस पर इस कॉपी के सारे अभ्यास मिट जाएँगे।', 'This will erase all practice in this notebook on this device.'],
-  replaceBody: ['अधूरा अभ्यास हट जाएगा। पुराने पूरे किए हुए सवाल सहेजे रहेंगे।', 'You’ll lose your unfinished practice. Completed work will stay in your notebook.'],
+  eraseBody: ['इस डिवाइस पर इस बच्चे का सारा अभ्यास मिट जाएगा।', 'This will erase all of this child’s practice on this device.'],
+  replaceBody: ['अधूरा अभ्यास हट जाएगा। पुराने पूरे किए हुए सवाल सहेजे रहेंगे।', 'You’ll lose your unfinished practice. Completed work will stay saved.'],
   restartBody: ['सिर्फ़ इस सवाल के कदम मिटेंगे।', 'Only the steps for this question will be erased.'],
   erase: ['मिटाएँ', 'Erase'],
 
@@ -139,17 +143,18 @@ const labels = {
   another: ['एक और अभ्यास', 'Practise again'],
   goHome: ['घर वापस जाओ', 'Back home'],
   close: ['बंद करें', 'Close'],
-  notebookIntro: ['हर किसी की अलग कॉपी। अभ्यास इसी डिवाइस पर सहेजे जाते हैं।', 'Everyone has their own notebook. Your work is saved on this device.'],
+  profileIntro: ['हर बच्चे का अभ्यास अलग सेव होता है।', 'Each child’s progress is saved separately.'],
+  guestNames: ['नाम इसी ब्राउज़र में सेव होंगे।', 'Names are saved in this browser.'],
+  familyNames: ['नाम परिवार के सभी डिवाइस पर सिंक होंगे।', 'Names sync across your family’s devices.'],
   autoStop: ['बोलने के बाद माइक अपने आप रोकें', 'Stop the mic automatically when I finish speaking'],
   past: ['पिछले अभ्यास', 'Past practice'],
   empty: ['पहला अभ्यास पूरा होने पर तुम्हारे कदम यहाँ दिखेंगे।', 'Your steps will appear here after your first practice.'],
-  clear: ['इस कॉपी का अभ्यास मिटाएँ', 'Clear this notebook'],
+  clear: ['इस बच्चे का अभ्यास मिटाएँ', 'Clear this child’s practice'],
   phaseTitles: [phaseTitles, ['Explain your method', 'Solve it together', 'Try it on your own']],
   methods: [methods, {
     round: 'Round up to the next ten', double: 'Double', split: 'Split tens and ones',
     add: 'Add repeatedly', groups: 'Make equal groups'
   }],
-  learners: [learners, ['Sun', 'Star', 'Leaf']],
   stories: [stories, {
     mangoes: { title: 'Mango stall', unit: 'kg' },
     notebooks: { title: 'Notebook shop', unit: 'notebook' },

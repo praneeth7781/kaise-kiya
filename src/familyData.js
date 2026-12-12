@@ -1,6 +1,7 @@
 import { coachingStart, coachReply, methods, nextQuestions } from './coaching.js'
 import { makeLesson, stories } from './lesson.js'
 import { activeLesson, phases, startRun } from './practice.js'
+import { learnerCount, learnerName } from './workbook.js'
 
 function check(condition) {
   if (!condition) throw new TypeError('Invalid notebook data')
@@ -75,9 +76,14 @@ function progress(input = {}) {
 
 // Apply the same allowlist on both sides of the network. Never copy dialogue, photos or model responses.
 export function cloudBooks(data) {
-  check(Array.isArray(data.books) && data.books.length === 3)
+  check(Array.isArray(data.books) && data.books.length === learnerCount)
+  if (data.names !== undefined) {
+    check(Array.isArray(data.names) && data.names.length === learnerCount)
+    check(data.names.every(name => name === learnerName(name)))
+  }
   return {
-    active: count(data.active, 2), language: data.language === 'en' ? 'en' : 'hi',
+    active: count(data.active, learnerCount - 1), language: data.language === 'en' ? 'en' : 'hi',
+    ...(data.names && { names: data.names }),
     muted: !!data.muted, autoStop: data.autoStop !== false,
     books: data.books.map(book => {
       check(Array.isArray(book.history) && book.history.length <= 24)

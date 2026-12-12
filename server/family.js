@@ -48,7 +48,7 @@ async function transact(sql, input, snapshot, token, newToken, address) {
     return readBooks(sql, family.id)
   }
   if (action === 'read') return readBooks(sql, id)
-  const [updated] = await sql`update kaise_kiya.families set settings=${sql.json(settings)},
+  const [updated] = await sql`update kaise_kiya.families set settings=settings || ${sql.json(settings)}::jsonb,
       revision=revision+1, updated_at=now() where id=${id} and revision=${revision} returning revision`
   if (!updated) return { status: 409, ...await readBooks(sql, id) }
   await writeBooks(sql, id, books)

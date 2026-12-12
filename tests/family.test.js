@@ -42,7 +42,21 @@ test('a guided checkpoint preserves maths across devices without free-form input
   assert.equal(again.books[1].history.length, 0)
 })
 
-test('sync rejects malformed or non-maths data and rebuilds question text', async () => {
+test('optional names follow the original profile across renames and sync', async () => {
+  const legacy = recordRun(loadBooks(), await guided())
+  const data = loadBooks(restoreBooks(cloudBooks(legacy)))
+  assert.equal(data.names, undefined)
+  data.names = ['आरव', 'Mira', '']
+  const renamed = restoreBooks(cloudBooks({ ...data, active: 1 }))
+  assert.deepEqual(renamed.names, data.names)
+  assert.equal(renamed.active, 1)
+  assert.deepEqual(renamed.books, data.books)
+  for (const names of [null, ['Mira'], [3, '', ''], ['a'.repeat(33), '', ''], ['a\0b', '', '']]) {
+    assert.throws(() => cloudBooks({ ...data, names }))
+  }
+})
+
+test('sync rejects malformed practice data and rebuilds question text', async () => {
   const data = recordRun(loadBooks(), await guided())
   data.books[0].saved.story.question = 'private'
   assert.doesNotMatch(JSON.stringify(cloudBooks(data)), /private/)
@@ -101,6 +115,7 @@ test('PostgreSQL family isolation, restore, concurrent saves, revocation and del
     const password = randomBytes(16).toString('hex')
     const newPassword = randomBytes(6).toString('base64url')
     const data = cloudBooks(recordRun(loadBooks(),await guided()))
+    data.names = ['आरव', 'Mira', '']
     const first = await request({action:'create', username, password, data})
     assert.equal(first.status,200)
     assert.equal((await request({action:'create', username, password, data})).status,409)
@@ -118,12 +133,14 @@ test('PostgreSQL family isolation, restore, concurrent saves, revocation and del
     assert.equal((await request({ action:'join', username, password:randomBytes(16).toString('hex') })).status,403)
     const second = await request({action:'join',username,password})
     assert.deepEqual(second.data.data,data)
+    const { names, ...legacy } = data
     const other = second.cookie.split(';')[0]
     const results = await Promise.all([token, other].map((cookie,i) =>
-      request({ action:'save', id, revision, data:{...data, active:i+1} },cookie)))
+      request({ action:'save', id, revision, data:{...legacy, active:i+1} },cookie)))
     assert.deepEqual(results.map(x => x.status).sort(), [200,409])
     const latest = await request({ action:'read', id }, token)
     assert.equal(latest.data.revision,2)
+    assert.deepEqual(latest.data.data.names, names)
     assert.deepEqual(latest.data.data,results.find(x => x.status === 409).data.data)
     assert.equal((await request({ action:'leave', id },other)).status,200)
     assert.equal((await request({ action:'read', id },other)).status,401)

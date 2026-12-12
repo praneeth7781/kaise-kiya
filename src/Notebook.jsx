@@ -2,12 +2,13 @@ import { FamilyLink } from './Family.jsx'
 import React, { useEffect, useRef } from 'react'
 import {
   ArrowRight, Bus, Check, CheckCheck, ChevronRight, Headphones, Leaf,
-  Lightbulb, NotebookPen, Star, Store, Sun, Trash2, Volume2, X
+  Lightbulb, NotebookPen, Pencil, Star, Store, Sun, Trash2, Volume2, X
 } from 'lucide-react'
 import { product } from './lesson.js'
 import { identifyMethod } from './coaching.js'
 import { phases, activeLesson, visibleRows } from './practice.js'
 import { useCopy } from './copy.js'
+import { learnerName, maxNameLength } from './workbook.js'
 import { Chiku } from './Neighbourhood.jsx'
 
 export function Avatar({ index }) {
@@ -200,14 +201,37 @@ export function Dialog({ title, close, children }) {
   </dialog>
 }
 
-export function Books({ data, family, openFamily, switchBook, erase, toggleAuto }) {
+export function LearnerNames({ family, back }) {
+  const ui = useCopy()
+  const { data, setData } = family
+  function save(event) {
+    event.preventDefault()
+    const names = new FormData(event.currentTarget).getAll('learner').map(learnerName)
+    setData(value => ({ ...value, names }))
+    back()
+  }
+  return <form className="learner-names" onSubmit={save}>
+    <p className="muted">{ui.nameHint} {family.id ? ui.familyNames : ui.guestNames}</p>
+    {data.books.map((_, i) => <label key={i}>
+      <Avatar index={i} />{ui.child(i + 1)}
+      <input name="learner" autoComplete="off" maxLength={maxNameLength} defaultValue={data.names?.[i]} />
+    </label>)}
+    <div className="actions">
+      <button type="button" className="button" onClick={back}>{ui.cancel}</button>
+      <button className="button primary">{ui.saveNames}</button>
+    </div>
+  </form>
+}
+
+export function Books({ data, family, openFamily, editNames, switchBook, erase, toggleAuto }) {
   const ui = useCopy()
   const book = data.books[data.active]
   const independent = book.history.filter(entry => !entry.attempts[2].hints && !entry.attempts[2].assisted).length
   return <>
-    <div className="profiles">{ui.learners.map((name, i) => <button key={name} aria-pressed={data.active === i}
-      onClick={() => switchBook(i)}><Avatar index={i} />{name}</button>)}</div>
-    {!family.id && <p className="muted">{ui.notebookIntro}</p>}
+    <p className="muted">{ui.profileIntro}</p>
+    <div className="profiles">{data.books.map((_, i) => <button key={i} aria-pressed={data.active === i}
+      onClick={() => switchBook(i)}><Avatar index={i} /><bdi>{data.names?.[i] || ui.child(i + 1)}</bdi></button>)}</div>
+    <button className="listen-link" onClick={editNames}><Pencil size={16} />{ui.editNames}</button>
     <label className="auto"><input type="checkbox" checked={data.autoStop} onChange={toggleAuto} />{ui.autoStop}</label>
     <FamilyLink family={family} open={openFamily} />
     <h3>{ui.past}</h3>

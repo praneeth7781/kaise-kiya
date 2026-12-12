@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { cloudBooks, restoreBooks } from './familyData.js'
-import { loadBooks, saveBooks } from './workbook.js'
+import { learnerCount, loadBooks, saveBooks } from './workbook.js'
 
 const cache = 'kaise-kiya.family.v1'
 
 function initial() {
   try {
     const saved = JSON.parse(localStorage.getItem(cache))
-    if (saved?.id && saved.data?.books?.length === 3) return { ...saved, data: loadBooks(saved.data) }
+    if (saved?.id && saved.data?.books?.length === learnerCount) return { ...saved, data: loadBooks(saved.data) }
   } catch {}
   return { data: loadBooks() }
 }

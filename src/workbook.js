@@ -4,13 +4,21 @@ import { readNumbers } from './numbers.js'
 import { methods } from './coaching.js'
 
 const storageKey = 'kaise-kiya.books.v1'
-export const learners = ['सूरज', 'तारा', 'पत्ता']
+export const learnerCount = 3
+export const maxNameLength = 32
+
+export function learnerName(value) {
+  if (typeof value !== 'string' || value.length > maxNameLength) return ''
+  return value.replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}]/gu, '').trim()
+}
 
 export function loadBooks(cached) {
-  const initial = { active: 0, muted: false, autoStop: true, books: learners.map(() => ({ saved: null, history: [] })) }
+  const initial = { active: 0, muted: false, autoStop: true,
+    books: Array.from({ length: learnerCount }, () => ({ saved: null, history: [] })) }
   try {
     const data = cached || JSON.parse(localStorage.getItem(storageKey))
-    if (!learners[data?.active] || data.books?.length !== learners.length) return initial
+    if (!Number.isInteger(data?.active) || !initial.books[data.active] || data.books?.length !== learnerCount) return initial
+    if (data.names !== undefined) data.names = initial.books.map((_, i) => learnerName(data.names?.[i]))
     for (const book of data.books) {
       if (!validRun(book.saved)) book.saved = null
       book.history = book.history.filter(entry => entry.attempts.length === 3 &&
