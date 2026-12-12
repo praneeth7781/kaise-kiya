@@ -1,10 +1,26 @@
 import { defineConfig, loadEnv } from 'vite'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createInterpretMiddleware } from './server/interpret.js'
+
+const offline = {
+  name: 'offline-practice',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const assets = Object.keys(bundle).filter(name => name.startsWith('assets/')).map(name => '/' + name)
+    const files = ['/', '/favicon.svg', '/mango-crate.webp', '/audio/mango-question.mp3', '/audio/finished.mp3', ...assets]
+    const worker = readFileSync(new URL('./src/offline.js', import.meta.url), 'utf8')
+    const hash = createHash('sha256').update(worker + files.join()).digest('hex').slice(0, 16)
+    const source = 'const cacheName = "kaise-kiya-' + hash + '"\nconst files = ' + JSON.stringify(files) + '\n' + worker
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ['OPENAI_API_KEY', 'OPENAI_MODEL'])
   function install(server) {
     server.middlewares.use(createInterpretMiddleware({ apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || undefined }))
   }
-  return { plugins: [{ name: 'lesson-interpreter', configureServer: install, configurePreviewServer: install }] }
+  return { plugins: [offline, { name: 'lesson-interpreter', configureServer: install, configurePreviewServer: install }] }
 })

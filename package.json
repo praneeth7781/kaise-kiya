@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node --env-file-if-exists=.env.local server/start.js",
-    "test": "node --test"
+    "test": "node --test",
+    "check:lessons": "node scripts/check-lessons.mjs"
   },
   "dependencies": {
     "@fontsource-variable/baloo-2": "^5.3.0",

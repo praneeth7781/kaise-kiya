@@ -1,0 +1,138 @@
+import { calculate } from '../server/calculator.js'
+import { product } from './lesson.js'
+import { readNumbers, hindiNumber as say } from './numbers.js'
+
+function shortNumber(text, numbers) {
+  if (numbers.length !== 1) return null
+  const [{ start, end, value }] = numbers
+  const other = (text.slice(0, start) + ' ' + text.slice(end)).trim()
+  const words = other.split(/[\s।.!?₹]+/u).filter(Boolean)
+  return words.every(word => /^(रुपये|रुपए|हुए|हुआ|है|आए|आया|जवाब|मेरे|हिसाब|से|मेरा|answer|is|rupees|rs|hai|hue)$/iu.test(word)) ? value : null
+}
+
+function checkedRow(id, quote, expression, statedResult) {
+  const proof = calculate(expression)
+  const correct = statedResult === null || statedResult === proof.result
+  return {
+    id, quote, meaning: 'तुम्हारा हिसाब',
+    equation: proof.expression + ' = ' + (correct ? proof.result : '?'),
+    statedResult, expectedResult: proof.result, status: correct ? 'verified' : 'error',
+    correctionQuote: null, answerQuote: null
+  }
+}
+
+function expressionRows(text, n, q) {
+  const cleaned = text.replace(/[०-९]/g, c => String('०१२३४५६७८९'.indexOf(c))).replace(/\s/g, '').replace(/[xX*]/g, '×').replaceAll('-', '−')
+  if (!/^[\d+×−]+(?:=\d+)?$/.test(cleaned)) return null
+  const [expr, result] = cleaned.split('=')
+  const up = Math.ceil(n / 10) * 10
+  const tens = Math.floor(n / 10) * 10
+  const expressions = [
+    n + '×' + q, q + '×' + n, Array(q).fill(n).join('+'),
+    q + '×' + up + '−' + q + '×' + (up - n),
+    up + '×' + q + '−' + (up - n) + '×' + q,
+    q + '×' + tens + '+' + q + '×' + (n - tens),
+    tens + '×' + q + '+' + (n - tens) + '×' + q
+  ]
+  if (!expressions.includes(expr)) return null
+  return [checkedRow('expression', text, expr, result === undefined ? null : Number(result))]
+}
+
+// Fast paths require an operation cue and all of its operands in order. Ambiguous turns go to the tutor.
+function spokenRows(text, numbers, n, q) {
+  if (/नहीं|नही|गलत|शायद|या फिर|बदले|nahi|rather|instead|wrong|plus|[?=+×÷−]/iu.test(text)) return null
+  const values = numbers.map(number => number.value)
+  const [first, second, third, fourth] = values
+  const add = /जोड़|जोड़|जोड|jod|add/iu
+  const double = /डबल|दुगु?न|दोगुना|double/iu
+  const subtract = /घटा|घटाय|कम किए|minus|subtract/iu
+  const splitAt = index => numbers[index].start
+  if (q === 4 && values.length === 3 && first === n && second === n * 2 &&
+      double.test(text.slice(0, splitAt(1))) && double.test(text.slice(splitAt(1), splitAt(2))) &&
+      !add.test(text) && !subtract.test(text)) {
+    const cut = numbers[1].end
+    return [
+      checkedRow('double', text.slice(0, cut), n + ' × 2', second),
+      checkedRow('twice', text.slice(cut).trim(), second + ' × 2', third)
+    ]
+  }
+  if (q === 3 && (values.length === 3 || values.length === 4) &&
+      first === n && second === n * 2 && third === n &&
+      double.test(text.slice(0, splitAt(1))) && add.test(text.slice(splitAt(2))) && !subtract.test(text)) {
+    const before = text.slice(0, splitAt(2))
+    const boundary = Math.max(before.lastIndexOf('फिर'), before.lastIndexOf('phir'), before.lastIndexOf('then'))
+    const cut = boundary < 0 ? before.length : boundary
+    return [
+      checkedRow('double', text.slice(0, cut).trim(), n + ' × 2', second),
+      checkedRow('more', text.slice(cut), second + ' + ' + n, fourth ?? null)
+    ]
+  }
+  if (values.length === 3 && first === n && second === q && /बार/.test(text) && add.test(text) &&
+      !double.test(text) && !subtract.test(text)) {
+    return [checkedRow('repeat', text, Array(q).fill(n).join(' + '), third)]
+  }
+  const offset = first === q ? 1 : 0
+  const [base, subtotal, perUnit, correction, total] = values.slice(offset)
+  if ((values.length - offset === 4 || values.length - offset === 5) &&
+      base > n && base % 10 === 0 && base <= 100 && subtotal === q * base && perUnit === base - n &&
+      correction === perUnit * q && /हर|एक किलो|per |each /iu.test(text) &&
+      subtract.test(text.slice(splitAt(offset + 3))) && !add.test(text)) {
+    const middle = text.slice(0, splitAt(offset + 2))
+    const cut = Math.max(middle.lastIndexOf('हर'), middle.lastIndexOf('एक किलो'), middle.lastIndexOf('per '), middle.lastIndexOf('each '))
+    if (cut < numbers[offset + 1].end) return null
+    const last = splitAt(offset + 3)
+    const connector = text.slice(cut, last).match(/(?:इसलिए|तो|फिर|so|then)\s*(?:कुल\s*)?$/iu)
+    const adjustment = connector ? cut + connector.index : last
+    return [
+      checkedRow('estimate', text.slice(0, cut).trim(), q + ' × ' + base, subtotal),
+      checkedRow('extra', text.slice(cut, adjustment).trim(), q + ' × ' + perUnit, null),
+      checkedRow('correct', text.slice(adjustment), subtotal + ' − ' + correction, total ?? null)
+    ]
+  }
+  return null
+}
+
+export function localTurn(lesson, text, session) {
+  if (session.hearing) return null
+  const numbers = readNumbers(text)
+  const bare = shortNumber(text, numbers)
+  const prior = session.steps.at(-1)
+  if (bare !== null && prior?.status === 'error' && session.localChecks &&
+      prior.expectedResult === product(lesson) && session.steps.slice(0, -1).every(row => row.status === 'verified')) {
+    const row = checkedRow(prior.id, prior.quote, prior.equation.split('=')[0], bare)
+    const ready = row.status === 'verified'
+    return {
+      ...session, ready, prompt: ready ? 'हाँ, अब हिसाब सही है।' : session.prompt,
+      answer: { quote: text, value: bare }, lastUtterance: text, history: [...session.history, text],
+      steps: [...session.steps.slice(0, -1), { ...row, correctionQuote: text }]
+    }
+  }
+  if (session.steps.length || (session.history.length && !session.awaitingMethod)) return null
+  const next = { ...session, history: [...session.history, text], lastUtterance: text, awaitingMethod: true }
+  if (bare !== null) return { ...next, answer: { quote: text, value: bare }, prompt: 'ये कैसे निकाला?' }
+  const { rate: n, quantity: q } = lesson
+  const steps = expressionRows(text, n, q) || spokenRows(text, numbers, n, q)
+  if (!steps) return null
+  const last = steps.at(-1)
+  const value = last.statedResult
+  if (last.expectedResult !== product(lesson)) return null
+  if (session.answer && (session.answer.value !== product(lesson) || (value !== null && value !== session.answer.value))) return null
+  if (lesson.item === 'practice') {
+    if (steps.length === 1 && /^\d+ × \d+ =/u.test(last.equation)) {
+      return { ...next, answer: value === null ? null : { quote: text, value }, prompt: 'इस गुणा को तुमने मन में कैसे किया?' }
+    }
+    if (value === null && !session.answer) return null
+  }
+  const ready = steps.every(row => row.status === 'verified')
+  let prompt = 'हाँ, ऐसे ' + say(product(lesson)) + ' हुए।'
+  if (last.id === 'correct') {
+    const unit = lesson.item === 'practice' ? '' : ' रुपये'
+    prompt = say(steps[1].expectedResult) + unit + ' ज़्यादा गिन लिए थे, तो वो घटा दिए।'
+  }
+  if (last.id === 'more') prompt = 'तुमने पहले डबल किया, फिर एक बार और जोड़ दिया।'
+  if (last.id === 'twice') prompt = 'तुमने दो बार डबल किया, तो चार बार जोड़ने जितना हुआ।'
+  if (!ready) prompt = last.id === 'more' ? say(2 * n) + ' में ' + say(n) + ' और जोड़ो। कितने हुए?' :
+    'आखिरी कदम फिर से जाँचो। कितना हुआ?'
+  return { ...next, ready, steps, prompt, localChecks: true, awaitingMethod: false,
+    answer: value === null ? session.answer : { quote: text, value } }
+}

@@ -2,7 +2,13 @@
 
 <img src="public/mango-crate.webp" alt="A crate of mangoes from the lesson" width="150" align="right">
 
-A child explains in Hindi or Hinglish how much three kilos of mangoes cost at ₹48 per kilo. Kaise Kiya? turns their words into equations, helps them check each step, and gives them `4 × 39` to solve in their notebook.
+Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. Start with mangoes, notebooks or bus tickets. Use **अपना सवाल** to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
+
+1. Explain the purchase in Hindi or Hinglish. The notebook pairs the child's own words with checked equations. Tap an equation to hear it.
+2. Try a new multiplication with the same strategy. For ₹48 × 3, rounding leads to four groups of 40 minus the extra ones. Doubling leads to two pairs of 39. Both solve `4 × 39`.
+3. Solve a fresh problem. The app asks for an answer and a method, records hints and retries, and adjusts the next exercise. It checks what the learner reports aloud or types. It cannot see their paper.
+
+**मेरी कॉपी** switches between three local notebooks. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript from the saved notebook. Use **इस कॉपी का अभ्यास मिटाएँ** to clear one notebook.
 
 ## Run with Docker
 
@@ -10,7 +16,7 @@ A child explains in Hindi or Hinglish how much three kilos of mangoes cost at �
 docker compose up
 ```
 
-Open [http://localhost:5184](http://localhost:5184). The Hindi welcome screen works without an API key or an environment file. To enable the tutor, set `OPENAI_API_KEY` in your shell before starting Compose. You can also set `OPENAI_MODEL` to override the default.
+Open [http://localhost:5184](http://localhost:5184). Without a key, use **एक-एक कदम सीखो** for guided arithmetic. Common explanations and supported equations are checked locally. To enable free-form interpretation, set `OPENAI_API_KEY` in your shell before starting Compose. You can also set `OPENAI_MODEL` to override the default.
 
 ## Run locally
 
@@ -21,15 +27,17 @@ npm ci
 cp -n .env.example .env.local
 ```
 
-Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6-luna`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the Hindi reply. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
+Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6.2-sol`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the Hindi reply. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
 
-The browser transcribes the microphone input and sends the transcript and lesson context to the tutor. The server returns text and equations. The browser reads each generated reply with an available Hindi device voice. Fixed prompts, including the mango question and the notebook exercise, use bundled Hindi recordings.
+The browser handles transcription and may use a network speech service. Free-form turns send the transcript and recent lesson context to the tutor. The app does not send microphone recordings to its backend. Fixed prompts such as the opening mango question have bundled recordings. Dynamic replies use an available Hindi device voice.
+
+After a successful first online load and service worker installation, production builds can reopen the exercise offline. Guided numeric steps and supported equations still work by typing. Browser recognition and general conversation may need connectivity.
 
 ```sh
 npm run dev -- --host 127.0.0.1 --port 5184 --strictPort
 ```
 
-Tap **शुरू करें** to hear the question, then tap the mic to start and stop speaking. **लिखकर बताएँ** lets you type. [Open the local app](http://127.0.0.1:5184/)
+Tap **शुरू करें** to hear the question, then tap the mic. Pause for about four seconds or tap again to finish. Try “हिंट दो”, “डबल करके सिखाओ” or “अगला सवाल”. **लिखकर बताएँ** lets you type. [Open the local app](http://127.0.0.1:5184/)
 
 ## Use Android Chrome
 
@@ -54,6 +62,8 @@ npm start
 ```
 
 `npm start` serves the app and its API at `127.0.0.1:5184`. Set `HOST` and `PORT` to change the address.
+
+With the app running locally and a tutor key configured, `npm run check:lessons` exercises 20 simulated transcripts, including 10 correct and 10 incorrect or incomplete explanations. It can make billable requests. It checks the decision to advance or ask for more work. It does not test microphone recognition or learning outcomes.
 
 ## Deploy on Vercel
 

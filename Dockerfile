@@ -14,7 +14,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=5184
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY server ./server
-COPY src/lesson.js src/promptClips.js ./src/
+COPY src/lesson.js src/numbers.js ./src/
 USER node
 EXPOSE 5184
 CMD ["node", "server/start.js"]

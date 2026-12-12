@@ -15,7 +15,7 @@ function reply(response, status, body) {
 
 export function createInterpretMiddleware({
   apiKey,
-  model = 'gpt-6-luna',
+  model = 'gpt-6.2-sol',
   fetchImpl = fetch,
   timeoutMs = 40000
 } = {}) {

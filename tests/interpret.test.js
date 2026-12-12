@@ -75,7 +75,7 @@ test('the model decides the reply to a bare answer without inventing a calculati
   assert.equal(res.status, 200)
   assert.deepEqual(res.payload, { prompt: baseTurn.prompt, ready: false, steps: [], answer: baseTurn.answer })
   assert.equal(res.headers['Cache-Control'], 'no-store')
-  assert.equal(h.requests[0].model, 'gpt-6-luna')
+  assert.equal(h.requests[0].model, 'gpt-6.2-sol')
   assert.equal(h.requests[0].store, false)
   assert.deepEqual(h.requests[0].tools, [calculatorTool])
   assert.deepEqual(h.requests[0].text.format, {
@@ -206,7 +206,7 @@ test('a fresh maths turn returns the model reply and its checked equation', asyn
     answer: null
   }
   const h = harness((n, body) => {
-    assert.equal(body.model, 'gpt-6-luna')
+    assert.equal(body.model, 'gpt-6.2-sol')
     assert.deepEqual(body.tools, [calculatorTool])
     assert.deepEqual(JSON.parse(body.input[0].content), { transcript, context })
     if (n === 1) return response(toolCall('check-price', ['48*3', '3*48']))

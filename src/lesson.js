@@ -1,5 +1,40 @@
+import { hindiNumber } from './numbers.js'
+
 export const openingQuestion = 'आम अड़तालीस रुपये किलो हैं। तीन किलो आम के कितने रुपये होंगे?'
 export const lessonContext = Object.freeze({ rate: 48, kilograms: 3, currency: 'INR', item: 'mangoes', question: openingQuestion })
+
+export const stories = {
+  mangoes: { title: 'आम की दुकान', unit: 'किलो', rate: 48, quantity: 3 },
+  notebooks: { title: 'कॉपी की दुकान', unit: 'कॉपी', rate: 27, quantity: 4 },
+  tickets: { title: 'बस का सफ़र', unit: 'टिकट', rate: 19, quantity: 5 }
+}
+
+export function makeLesson(item, rate, quantity) {
+  if (!Number.isInteger(rate) || rate < 11 || rate > 99 ||
+      !Number.isInteger(quantity) || quantity < 2 || quantity > 9) return null
+  const price = hindiNumber(rate)
+  const count = hindiNumber(quantity)
+  const questions = {
+    mangoes: `आम ${price} रुपये किलो हैं। ${count} किलो आम के कितने रुपये होंगे?`,
+    notebooks: `एक कॉपी ${price} रुपये की है। ${count} कॉपियों के कितने रुपये होंगे?`,
+    tickets: `बस का एक टिकट ${price} रुपये का है। ${count} टिकटों के कितने रुपये होंगे?`,
+    practice: `${count} गुणा ${price}। अपनी कॉपी में हल करो। जवाब और तरीका बताओ।`
+  }
+  if (typeof item !== 'string' || !Object.hasOwn(questions, item)) return null
+  return { item, rate, quantity, question: questions[item] }
+}
+
+export function validLesson(lesson) {
+  if (!lesson || typeof lesson !== 'object') return false
+  const expected = Object.hasOwn(lesson, 'kilograms') ? lessonContext :
+    makeLesson(lesson.item, lesson.rate, lesson.quantity)
+  return !!expected && hasFields(lesson, Object.keys(expected)) &&
+    Object.entries(expected).every(([key, value]) => lesson[key] === value)
+}
+
+export function product(lesson) {
+  return lesson.rate * (lesson.quantity ?? lesson.kilograms)
+}
 
 const text = value => typeof value === 'string' && value.trim().length > 0
 const optionalText = value => value === null || text(value)

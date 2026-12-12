@@ -122,3 +122,10 @@ export function readNumbers(text) {
   }
   return result
 }
+
+export function hindiNumber(value) {
+  if (!Number.isInteger(value) || value < 0 || value >= 1000) return String(value)
+  if (value < 100) return hindi[value]
+  const hundreds = hindi[Math.floor(value / 100)] + ' सौ'
+  return value % 100 ? hundreds + ' ' + hindi[value % 100] : hundreds
+}

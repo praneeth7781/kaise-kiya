@@ -9,10 +9,10 @@ export function createSession() {
   return { prompt: openingQuestion, ready: false, steps: [], answer: null, history: [], lastUtterance: '' }
 }
 
-function contextFor(session) {
+function contextFor(session, lesson) {
   const history = session.history.slice(-8)
   while (history.join('').length > 10000) history.shift()
-  return { lesson: lessonContext, history, steps: session.steps, answer: session.answer, prompt: session.prompt }
+  return { lesson, history, steps: session.steps, answer: session.answer, prompt: session.prompt }
 }
 
 async function interpret(transcript, context, signal) {
@@ -96,7 +96,7 @@ function attachCorrections(step, text, edits) {
 }
 
 // Both the microphone and the typed form commit a turn only after interpretation and validation succeed.
-export async function respond(session, input, details, { signal, tutor = interpret } = {}) {
+export async function respond(session, input, details, { signal, tutor = interpret, lesson = lessonContext } = {}) {
   const transcript = input.trim()
   if (!transcript) return session
 
@@ -114,7 +114,7 @@ export async function respond(session, input, details, { signal, tutor = interpr
       return waitForNumber(session, transcript, { ...hearing, repairs })
     }
     const { text, edits } = confirmedTranscript(hearing, repairs)
-    const reply = await tutor(text, contextFor(hearing.base), signal)
+    const reply = await tutor(text, contextFor(hearing.base, lesson), signal)
     const next = applyReply(hearing.base, text, reply)
     const priorQuotes = new Map(hearing.base.steps.map(step => [step.id, step.quote]))
     const steps = next.steps.map(step => priorQuotes.get(step.id) === step.quote ? step : attachCorrections(step, text, edits))
@@ -126,6 +126,6 @@ export async function respond(session, input, details, { signal, tutor = interpr
     }
   }
 
-  const reply = await tutor(transcript, contextFor(session), signal)
+  const reply = await tutor(transcript, contextFor(session, lesson), signal)
   return applyReply(session, transcript, reply)
 }

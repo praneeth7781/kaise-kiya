@@ -60,7 +60,9 @@ export function createVoice(callbacks = {}, browser = window) {
   function hindiVoice() {
     try {
       const voices = synthesis?.getVoices() || []
-      return voices.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || voices.find(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
+      const hindi = voices.filter(voice => /^hi(?:[-_]|$)/i.test(voice.lang))
+      return hindi.find(voice => voice.localService && /^hi[-_]IN$/i.test(voice.lang)) ||
+        hindi.find(voice => /^hi[-_]IN$/i.test(voice.lang)) || hindi[0]
     } catch { return null }
   }
   hindiVoice() // Begin loading the device's voices before the first tap.
@@ -89,6 +91,7 @@ export function createVoice(callbacks = {}, browser = window) {
     session = null
     clearTimeout(current.restart)
     clearTimeout(current.stopDeadline)
+    clearTimeout(current.silence)
     if (current.mic) {
       current.mic.onstart = current.mic.onresult = current.mic.onend = current.mic.onerror = current.mic.onnomatch = null
       try { current.mic.abort() } catch { /* The service can already be closed. */ }
@@ -137,6 +140,12 @@ export function createVoice(callbacks = {}, browser = window) {
         Array.from(result, match => ({ transcript: match.transcript.trim(), confidence: match.confidence }))
       ).filter(matches => matches[0]?.transcript)
       callbacks.onInterim?.(words(capture(current)))
+      clearTimeout(current.silence)
+      if (current.autoStop && !current.finishing && current.partial.length) {
+        current.silence = setTimeout(() => {
+          if (session === current) stop()
+        }, 3800)
+      }
     }
     mic.onerror = event => {
       if (!active() || event.error === 'no-speech') return
@@ -159,11 +168,11 @@ export function createVoice(callbacks = {}, browser = window) {
     try { mic.start() } catch { fail(current, micRetry) }
   }
 
-  function start() {
+  function start(autoStop = false) {
     if (session) return
     cancelSpeech()
     if (!supported) return callbacks.onError?.(noMic, '')
-    session = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null }
+    session = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null, autoStop }
     retrySegments = []
     callbacks.onInterim?.(words(session.completed))
     callbacks.onListening?.(true)
@@ -183,7 +192,7 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  function speak(text, kind = 'fixed') {
+  function speak(text, kind = 'fixed', onDone) {
     if (!text) return
     if (session) cancelListening()
     cancelSpeech()
@@ -202,10 +211,12 @@ export function createVoice(callbacks = {}, browser = window) {
         if (audio !== player) return
         audio = null
         callbacks.onSpeaking?.(false)
+        onDone?.()
       }
       player.onerror = () => {
         if (audio !== player) return
-        player.onended()
+        audio = null
+        callbacks.onSpeaking?.(false)
         onFailure()
       }
       try { player.play().catch(player.onerror) } catch { player.onerror() }
@@ -232,15 +243,19 @@ export function createVoice(callbacks = {}, browser = window) {
         clearTimeout(speechDeadline)
         utterance = null
         callbacks.onSpeaking?.(false)
+        onDone?.()
       }
       next.onerror = () => {
         if (utterance !== next) return
-        next.onend()
+        clearTimeout(speechDeadline)
+        utterance = null
+        callbacks.onSpeaking?.(false)
         onFailure(noAudio)
       }
       speechDeadline = setTimeout(() => {
         if (utterance !== next) return
-        next.onend()
+        utterance = null
+        callbacks.onSpeaking?.(false)
         synthesis.cancel()
         onFailure(deviceTimeout)
       }, 2200)

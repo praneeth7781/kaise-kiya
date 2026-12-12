@@ -1,4 +1,4 @@
-import { lessonContext, isStep, isAnswer } from '../src/lesson.js'
+import { validLesson, product, isStep, isAnswer } from '../src/lesson.js'
 import { calculate } from './calculator.js'
 
 const text = { type: 'string' }
@@ -47,8 +47,7 @@ export function validTutorRequest(body) {
   const c = body.context
   return (
     only(c, ['lesson', 'steps', 'answer', 'prompt', 'history']) &&
-    only(c.lesson, Object.keys(lessonContext)) &&
-    Object.entries(lessonContext).every(([key, v]) => c.lesson[key] === v) &&
+    validLesson(c.lesson) &&
     short(c.prompt, 1200) &&
     isAnswer(c.answer) &&
     Array.isArray(c.steps) &&
@@ -88,7 +87,7 @@ function groundedQuotes(transcript, context) {
   return (quote) => short(quote, 4000) && sources.some((s) => s.includes(quote))
 }
 
-function checkCompletion(result, steps, checks, ids) {
+function checkCompletion(result, steps, checks, ids, lesson) {
   if (result.ready) {
     const last = steps.find((s) => s.id === result.finalStepId)
     requireTurn(
@@ -101,12 +100,17 @@ function checkCompletion(result, steps, checks, ids) {
       'Call calculate for the independently interpreted lesson target.'
     )
     requireTurn(
-      last?.status === 'verified' &&
+      same(target.result, product(lesson)) &&
+        last?.status === 'verified' &&
         same(last.expectedResult, target.result) &&
         steps.every((s) => s.status === 'verified' || s.status === 'retracted') &&
         (!result.answer || same(result.answer.value, target.result)),
       'A completed method needs a calculator-verified total for this purchase and no unresolved error.'
     )
+    if (lesson.item === 'practice') {
+      requireTurn(same(result.answer?.value, product(lesson)) || same(last.statedResult, product(lesson)),
+        'For notebook practice ask for the missing final number. Keep the last row unclear until the child gives it.')
+    }
   } else {
     requireTurn(/[?？]$/u.test(result.prompt.trim()), 'End with a short question about the first unresolved step. Ask the child to check the relevant operation or explain what is missing.')
     requireTurn(result.targetExpression === null, 'Leave targetExpression null until ready.')
@@ -252,6 +256,6 @@ export function checkedTurn(result, { transcript, context }, checks) {
   } else if (context.answer && result.answer.value !== context.answer.value) {
     requireTurn(transcript.includes(result.answer.quote), 'Quote the new answer from the current turn.')
   }
-  checkCompletion(result, steps, checks, ids)
+  checkCompletion(result, steps, checks, ids, context.lesson)
   return { prompt: result.prompt, ready: result.ready, steps, answer: result.answer }
 }
