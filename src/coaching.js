@@ -11,33 +11,33 @@ export const methods = {
 
 export function identifyMethod(steps, { rate, quantity }) {
   const rows = steps.filter(step => step.status === 'verified')
-  const maths = rows.map(step => step.equation.split('=')[0].trim())
-  const words = rows.map(step => step.correctionQuote || step.quote).join(' ')
-  const hasProduct = n => maths.some(expression => {
-    const factors = expression.split(/[() +−÷]/u).filter(token => token && token !== '×')
-    return factors.includes(String(n)) && factors.includes(String(quantity)) && expression.includes('×')
-  })
+  const maths = rows.map(step => step.equation.split('=')[0].replace(/[()\s]/g, ''))
+  const productOf = (a, b) => maths.some(expression => expression.split(/[+−]/)
+    .some(term => term === a + '×' + b || term === b + '×' + a))
   const tens = rate - rate % 10
-  if (maths.some(expression => expression.includes('−')) ||
-      (rate !== tens && hasProduct(tens + 10))) return 'round'
-  if (rate !== tens && (hasProduct(tens) || maths.some(eq => eq.includes(tens + ' + ' + rate % 10)))) return 'split'
-  if (/डबल|दुगु?न|दोगुना|double|dug[nau]|doguna/iu.test(words) ||
-      maths.some(eq => [rate + ' × 2', '2 × ' + rate, rate + ' + ' + rate].includes(eq)) ||
-      maths.some(eq => eq === rate * 2 + ' + ' + rate)) return 'double'
-  if (maths.some(eq => eq.includes(' + ')) || /बार जोड़|बार जोड़|times add|बार मिल/iu.test(words)) return 'add'
+  const up = tens + 10
+  if (rate !== tens && productOf(up, quantity)) return 'round'
+  if (rate !== tens && (productOf(tens, quantity) || maths.includes(tens + '+' + rate % 10))) return 'split'
+  if (quantity > 2 && maths.includes(Array(quantity).fill(rate).join('+'))) return 'add'
+  if (productOf(rate, 2) || productOf(rate * (quantity / 2), 2) || maths.includes(rate + '+' + rate) ||
+      maths.includes(rate * 2 + '+' + rate)) return 'double'
+  if (rate !== tens && maths.includes(up * quantity + '−' + (up - rate) * quantity)) return 'round'
+  if (maths.some(eq => eq.includes('+'))) return 'add'
   return 'groups'
 }
 
 export function nextQuestions(story, method, level, round) {
   const classic = story.item === 'mangoes' && story.rate === 48 && story.quantity === 3 && !round
-  const base = classic ? 39 : [29, 39, 49, 59, 69][(story.rate + round + level) % 5]
-  const guided = makeLesson('practice', base === story.rate ? base - 10 : base, 4)
+  const seed = story.rate + round * 7 + level * 5
+  const nearTen = method === 'round'
+  const base = classic ? 39 : (2 + seed % (3 + level)) * 10 + (nearTen ? 9 : 2 + seed % 6)
+  const guided = makeLesson('practice', base === story.rate ? base + 10 : base, 4)
   const count = method === 'double' ? (level > 0 ? 8 : 4) :
     method === 'add' ? 3 + level : [6, 7, 8][level]
-  const choices = method === 'round' ? [29, 19, 49, 59, 28, 38, 69, 79] :
-    [24, 32, 46, 23, 37, 62, 54, 17]
-  const pool = choices.filter(n => n !== story.rate && n !== guided.rate)
-  const solo = makeLesson('practice', pool[(round + level * 2) % pool.length], count)
+  const ones = classic ? (nearTen ? 9 : 4) : nearTen ? 9 - seed % 2 : 2 + (seed + 3) % 6
+  let rate = (classic ? 2 : 1 + (seed + 1) % (4 + level * 2)) * 10 + ones
+  while (rate === story.rate || rate === guided.rate) rate = rate >= 90 ? 10 + ones : rate + 10
+  const solo = makeLesson('practice', rate, count)
   return { guided, solo }
 }
 

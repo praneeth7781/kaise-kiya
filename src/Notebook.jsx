@@ -7,13 +7,14 @@ import { product } from './lesson.js'
 import { identifyMethod } from './coaching.js'
 import { phases, activeLesson, visibleRows } from './practice.js'
 import { useCopy } from './copy.js'
+import { Chiku } from './Neighbourhood.jsx'
 
 export function Avatar({ index }) {
   const Icon = [Sun, Star, Leaf][index]
   return <span className={'avatar avatar-' + index}><Icon size={21} aria-hidden /></span>
 }
 
-export const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus }
+const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus }
 
 function Highlight({ text }) {
   return text.split(/(₹?\d+)/).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)
@@ -61,7 +62,7 @@ export function ProblemCard({ lesson, phase, coach, method, children }) {
 export function Journey({ run }) {
   const ui = useCopy()
   const position = run ? phases.indexOf(run.phase) : 0
-  const done = position + Number(!!run?.session.ready)
+  const done = position + Number(!!run?.session.ready && !run.notation?.pending)
   return <ol className="roadmap" aria-label={ui.progressLabel}>
     {ui.phaseTitles.map((title, i) => <li key={title} className={i < done ? 'checked' : i === position ? 'current' : ''}
       aria-current={i === position ? 'step' : undefined}>
@@ -73,7 +74,7 @@ export function Journey({ run }) {
 
 export function PracticeInfo({ run }) {
   const ui = useCopy()
-  const done = run ? phases.indexOf(run.phase) + Number(run.session.ready) : 0
+  const done = run ? phases.indexOf(run.phase) + Number(run.session.ready && !run.notation?.pending) : 0
   const next = run?.guided
   const hints = [
     ui.firstHint,
@@ -100,11 +101,16 @@ export function Working({ run, reading, read, disabled }) {
   const lesson = activeLesson(run)
   const current = coach?.plan[coach.index]
   const complete = session.ready
+  if (run.notation?.pending) return <section className="method">
+    <h3><NotebookPen size={18} />{ui.writeStep}</h3>
+    <q>{run.notation.quote}</q>
+    <div className="working-line" aria-hidden><b><em>?</em>　<em>?</em>　<em>?</em></b></div>
+  </section>
   if (!rows.length && !current) return <h3><NotebookPen size={18} />{ui.yourWork}</h3>
   const method = coach?.method || identifyMethod(rows, lesson)
   return <section className="method">
     {run.phase === 'guided' && coach && !coach.index && coach.method === run.method &&
-      <details className="previous-work">
+      <details className="previous-work" open>
         <summary><span>{ui.previous}</span> <b>{run.story.quantity} × {run.story.rate} = {product(run.story)}</b></summary>
         <div className="proof">{run.attempts[0].equations.map((eq, index) => <b key={index}>{eq}</b>)}</div>
       </details>}
@@ -130,6 +136,7 @@ export function Working({ run, reading, read, disabled }) {
     {current && <div className="working-line"><span>{ui.step} {coach.index + 1} / {coach.plan.length}</span>
       <b>{current.expression} {current.expression.endsWith('→') ? '' : '='} <em>?</em></b></div>}
     {coach?.wrong != null && <p className="step-note needs-check">{ui.wrong(coach.wrong)}</p>}
+    {run.notation?.work && <div className="proof">{ui.yourLine} <b>{run.notation.work}</b></div>}
     {complete && <div className="connection"><span><CheckCheck size={18} />{ui.methods[method]}</span>
       <b>{lesson.quantity} × {lesson.rate} = {product(lesson)}</b></div>}
     {session.history.length > 1 && <details className="history">
@@ -141,28 +148,32 @@ export function Working({ run, reading, read, disabled }) {
 
 export function Results({ attempts }) {
   const ui = useCopy()
-  return <ol className="results">{attempts.map(({ lesson, method, equations, hints, retries }, i) =>
+  return <ol className="results">{attempts.map(({ lesson, method, equations, hints, retries, assisted, errors, notation }, i) =>
     <li key={i}><details>
       <summary>
         <span><strong>{ui.phaseTitles[i]}</strong><small>{ui.methods[method]}</small></span>
         <span><b>{lesson.quantity} × {lesson.rate} = {product(lesson)}</b>
-          <small>{hints ? ui.hintCount(hints) : i === 1 ? ui.together : retries ? ui.retried : ui.independent}</small>
+          <small>{hints ? ui.hintCount(hints) : assisted || i === 1 ? ui.together : retries ? ui.retried : ui.independent}</small>
         </span><ChevronRight size={18} />
       </summary>
       <div className="proof">{equations.map((eq, j) => <b key={j}>{eq}</b>)}
+        {notation && <small>{notation === 'shown' ? ui.stepShown : ui.yourLine + ' ' + notation}</small>}
+        {errors?.map(({ expression, given, expected }, j) =>
+          <small key={j}>{expression} {expression.endsWith('→') ? '' : '='} <s>{given}</s> → {expected}</small>)}
         <small>{ui.hints} · {hints} &nbsp; {ui.retries} · {retries}</small></div>
     </details></li>)}</ol>
 }
 
-export function Summary({ attempts, another, home }) {
+export function Summary({ attempts, another, home, children }) {
   const ui = useCopy()
   const solo = attempts[2]
   return <section className="activity summary-card">
-    <span className="finish-mark"><CheckCheck size={40} /></span>
+    <Chiku mood="happy" />
     <h1>{ui.finished}</h1>
-    <p>{solo.hints ? ui.withHints :
+    <p>{solo.hints ? ui.withHints : solo.assisted ? ui.withSteps :
       solo.retries ? ui.selfCorrected : ui.withoutHelp}</p>
     <Results attempts={attempts} />
+    {children}
     <div className="actions">
       <button className="button primary" onClick={another}>{ui.another} <ArrowRight size={18} /></button>
       <button className="button secondary" onClick={home}>{ui.goHome}</button>
@@ -191,7 +202,7 @@ export function Dialog({ title, close, children }) {
 export function Books({ data, switchBook, erase, toggleAuto }) {
   const ui = useCopy()
   const book = data.books[data.active]
-  const independent = book.history.filter(entry => !entry.attempts[2].hints).length
+  const independent = book.history.filter(entry => !entry.attempts[2].hints && !entry.attempts[2].assisted).length
   return <>
     <div className="profiles">{ui.learners.map((name, i) => <button key={name} aria-pressed={data.active === i}
       onClick={() => switchBook(i)}><Avatar index={i} />{name}</button>)}</div>

@@ -6,11 +6,16 @@ Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. U
 
 Start with mangoes, notebooks or bus tickets. Use **My question** or **अपना सवाल** to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
 
-1. Explain the purchase in English, Hindi or Hinglish. The notebook pairs the child's own words with checked equations. Tap an equation to hear it.
+1. Explain the purchase in English, Hindi or Hinglish. For a recognised step such as doubling 48, the app invites the child to say the calculation before it shows the notation. Both “48 times two” and “48 plus 48” work. Choose **Show me the step** to see it instead. Tap any checked equation to hear it.
 2. Try a new multiplication with the same strategy. For ₹48 × 3, rounding leads to four groups of 40 minus the extra ones. Doubling leads to two pairs of 39. Both solve `4 × 39`.
-3. Solve a fresh problem. The app asks for an answer and a method, records hints and retries, and adjusts the next exercise. It checks what the learner reports aloud or types. It cannot see their paper.
+3. Solve a fresh problem. Give an answer and a method by voice or text. **Show my notebook** optionally compares a photo of the work with the explanation. A photo alone cannot finish the question.
+4. After completing a round, choose a method under **Teach Chiku**. Explain which of two calculations fits a different problem and why. In the rounding example for `5 × 49`, try “I counted one extra five times, so I need to subtract five.” A choice alone prompts a follow-up.
 
-**My notebook** or **मेरी कॉपी** switches between three local notebooks. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript from the saved notebook. Use **Clear this notebook** or **इस कॉपी का अभ्यास मिटाएँ** to clear one notebook.
+The neighbourhood keeps all three places open. The next question uses the last method, requests for assistance, recent prices and recorded errors. For example, a learner who applied a per-item adjustment just once gets another opportunity to count the total extra. Exercise numbers are generated locally. Progress describes observed practice and makes no estimate of mastery.
+
+**My notebook** or **मेरी कॉपी** switches between three local notebooks. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript from the saved notebook. Visit counts, an example of each independently used strategy and methods taught to Chiku stay in the same browser. Use **Clear this notebook** or **इस कॉपी का अभ्यास मिटाएँ** to clear one notebook.
+
+For photos, choose an image cropped to the arithmetic with no names or faces. The browser resizes it and re-encodes it as JPEG. Only **Read photo** sends the image to the configured OpenAI model with `store: false`. Review the editable transcription before confirming. The app checks arithmetic locally and keeps photos and transcribed lines out of saved notebooks. A model with image input is required for this optional feature. Unclear photos can be skipped.
 
 ## Run with Docker
 

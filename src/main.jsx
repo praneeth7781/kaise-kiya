@@ -8,17 +8,22 @@ import {
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource-variable/noto-sans-devanagari/wght.css'
-import { makeLesson, questionFor, stories } from './lesson.js'
+import { makeLesson, questionFor } from './lesson.js'
 import { createVoice } from './voice.js'
 import { methods, spokenEquation, voiceCommand } from './coaching.js'
 import {
   activeLesson, changeMethod, currentPrompt, giveHint, nextStage, phases,
   startRun, takeTurn, visibleRows
 } from './practice.js'
-import { loadBooks, saveBooks, recommendation, recordRun, spokenStory } from './workbook.js'
-import { Avatar, Books, Dialog, Journey, PracticeInfo, ProblemCard, storyIcons, Summary, Working } from './Notebook.jsx'
+import { loadBooks, saveBooks, recommendation, recordRun, recordTeaching, spokenStory } from './workbook.js'
+import { Avatar, Books, Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
+import { Chiku, MethodBook, Neighbourhood, Teaching } from './Neighbourhood.jsx'
+import { startTeaching, teachingPrompt, teachTurn, interpretTeaching } from './teaching.js'
+import { inviteNotation, notationTurn } from './notation.js'
+import { PaperCheck } from './PaperCheck.jsx'
 import { copy, CopyContext, useCopy } from './copy.js'
 import './style.css'
+import './neighbourhood.css'
 
 const waveHeights = [5, 11, 17, 10, 24, 35, 19, 27, 12, 7]
 
@@ -28,8 +33,11 @@ function Wave({ flip }) {
   </div>
 }
 
-function StoryPicker({ story, choose, customise, begin, saved, resume, listen, round }) {
+function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach }) {
   const ui = useCopy()
+  const { saved } = book
+  const next = recommendation(book)
+  const suggested = !saved && next.method && ['item','quantity','rate'].every(key => next.story[key] === story[key])
   function shuffle() {
     const rate = 11 + (story.rate - 11 + 1 + Math.floor(Math.random() * 88)) % 89
     choose(makeLesson(story.item, rate, 2 + Math.floor(Math.random() * 8)))
@@ -41,13 +49,7 @@ function StoryPicker({ story, choose, customise, begin, saved, resume, listen, r
       </ProblemCard>
       <div className="grid-paper">
         <h2>{ui.heading}</h2>
-        <div className="choices">{Object.entries(stories).map(([item, choice]) => {
-          const Icon = storyIcons[item]
-          return <button key={item} aria-pressed={story.item === item}
-            onClick={() => choose(makeLesson(item, choice.rate, choice.quantity))}>
-            <Icon size={18} />{ui.stories[item].title}
-          </button>
-        })}</div>
+        <Neighbourhood story={story} choose={choose} book={book} />
         <div className="pick-actions">
           <button className="listen-link" onClick={shuffle}><Dices size={18} />{ui.shuffle}</button>
           <button className="listen-link" onClick={customise}><Pencil size={16} />{ui.custom}</button>
@@ -58,11 +60,15 @@ function StoryPicker({ story, choose, customise, begin, saved, resume, listen, r
       {saved && <button className="resume" onClick={resume}>
         <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
       </button>}
-      <p>{round && !saved ? ui.newQuestion : ui.howToStart}</p>
+      <div className="welcome">
+        <Chiku mood={speaking ? 'talking' : 'hello'} />
+        <p>{!suggested ? ui.howToStart : next.reviewExtras ? ui.countExtras : ui.tryAgain(ui.methods[next.method])}</p>
+      </div>
       <button className={'button start ' + (saved ? 'secondary' : 'primary')} onClick={begin}>
         <Play size={18} fill="currentColor" />{saved ? ui.newPractice : ui.start}
       </button>
       <small>{ui.intro}</small>
+      <MethodBook book={book} teach={teach} />
     </div>
   </section>
 }
@@ -93,6 +99,7 @@ function App() {
   const [story, setStory] = useState(() => recommendation(book).story)
   const [run, setRun] = useState(() => book.saved)
   const [dialog, setDialog] = useState(null)
+  const [game, setGame] = useState(null)
   const [custom, setCustom] = useState(null)
   const [storageError, setStorageError] = useState(false)
   const [listening, setListening] = useState(false)
@@ -113,13 +120,21 @@ function App() {
   const submitRef = useRef(null)
   const textBox = useRef(null)
   const panel = useRef(null)
+  const paper = useRef(null)
   const done = run?.phase === 'done'
-  const ready = run?.session.ready
+  const teachMethod = done && (run.attempts.find(a => book.progress?.examples?.[a.method])?.method ||
+    Object.keys(book.progress?.examples || {})[0])
+  const translating = run?.notation?.pending
+  const ready = run?.session.ready && !translating
   const lesson = run && activeLesson(run)
   const question = questionFor(lesson || story, language)
   const prompt = done ? ui.finishedPrompt : run ? currentPrompt(run, language) : question
   const at = run && phases.indexOf(run.phase)
   const busy = checking || finishing
+  const unsure = (translating && run.notation.feedback) || run?.pendingNumber || run?.session.hearing || run?.coach?.wrong != null ||
+    run?.session.steps.some(row => row.status === 'error' || row.status === 'unclear')
+  const mood = listening ? 'listening' : busy ? 'thinking' : ready ? 'happy' :
+    unsure || micError || failed ? 'curious' : speaking ? 'talking' : 'hello'
   const MicIcon = busy ? LoaderCircle : listening ? Square : Mic
 
   useEffect(() => {
@@ -211,7 +226,7 @@ function App() {
   function announce(next) {
     if (next.phase === 'done') return say(ui.finishedPrompt)
     const kind = next.session.hearing ? 'hearing' : next.session.history.length ? 'tutor' : 'fixed'
-    const cue = next.session.ready ? ' ' + ui.nextCue : ''
+    const cue = next.session.ready && !next.notation?.pending ? ' ' + ui.nextCue : ''
     say(currentPrompt(next, language) + cue, kind)
   }
 
@@ -255,6 +270,11 @@ function App() {
   }
 
   function showDialog(name) {
+    if (dialog === 'teach') {
+      stopChecking()
+      setDraft('')
+      setGame(null)
+    }
     stopAudio()
     if (name === 'custom') setCustom({ ...story })
     setDialog(name)
@@ -293,6 +313,15 @@ function App() {
     apply(giveHint(run))
   }
 
+  function teach(method) {
+    const next = startTeaching(method, book)
+    if (!next) return
+    resetControls()
+    setGame(next)
+    setDialog('teach')
+    say(teachingPrompt(next, language), 'tutor')
+  }
+
   async function submit(text, details) {
     text = text.trim()
     if (!text || request.current) return
@@ -304,10 +333,38 @@ function App() {
       setCustom(heard)
       return say(questionFor(heard, language))
     }
-    if (dialog || !run) return
     const command = voiceCommand(text)
+    if (dialog === 'teach') {
+      if (command === 'repeat' || command === 'question') return say(teachingPrompt(game, language), 'tutor', true)
+      let next = teachTurn(game, text, details, language)
+      if (next.feedback === 'interpret') {
+        const controller = new AbortController()
+        request.current = controller
+        const deadline = setTimeout(() => controller.abort(), 12000)
+        setChecking(true)
+        next = await interpretTeaching(next, text, language, controller.signal)
+        clearTimeout(deadline)
+        if (request.current !== controller) return
+        stopChecking()
+      }
+      setGame(next)
+      setDraft('')
+      setInterim(text)
+      if (next.phase === 'done') setData(value => recordTeaching(value, next.method))
+      return say(teachingPrompt(next, language), 'tutor')
+    }
+    if (dialog || !run) return
+    if (teachMethod && /^(teach (chiku|cheeku)|चीकू को सिखा[ओऊएँ]*)[.!।]?$/iu.test(text)) return teach(teachMethod)
     if (command === 'repeat') return say(prompt, 'fixed', true)
     if (command === 'question') return say(question, 'fixed', true)
+    if (!command && !details?.uncertainNumbers?.length && !run.coach && paper.current?.correct(text)) {
+      setDraft('')
+      return
+    }
+    if (translating) {
+      const reveal = command === 'next' || /^(show me|show the step|दिखाओ|बताओ|दिखा दो)[.!।]?$/iu.test(text)
+      return apply(notationTurn(run, text, details, language, reveal))
+    }
     if (command === 'next' && (done || ready)) return advance()
     if (done || ready) return announce(run)
     if (command === 'hint') return hint()
@@ -328,7 +385,7 @@ function App() {
     }, 5000)
     try {
       const next = await takeTurn(run, text, details, { language, signal: controller.signal })
-      if (request.current === controller) apply(next)
+      if (request.current === controller) apply(inviteNotation(next))
     } catch (error) {
       if (request.current !== controller) return
       setFailed({ text, details, missingKey: error?.code === 'not_configured' })
@@ -355,10 +412,10 @@ function App() {
   }
 
   const customLesson = custom && makeLesson(custom.item, Number(custom.rate), Number(custom.quantity))
-  const canHelp = !ready && !run?.session.hearing && !run?.pendingNumber
+  const canHelp = !ready && !translating && !run?.session.hearing && !run?.pendingNumber
   const lastTurn = run?.session.lastUtterance
   const alreadyShown = run?.coach && (lastTurn === run.coach.rows.at(-1)?.quote || lastTurn === run.coach.wrong?.toString())
-  const transcript = failed?.text || (!alreadyShown && lastTurn)
+  const transcript = failed?.text || (!translating && !alreadyShown && lastTurn)
   const activeMic = <button className={'mic' + (busy ? ' pending' : '')} onClick={mic}
     disabled={busy} aria-pressed={listening} aria-label={listening ? ui.micStop : ui.micStart}>
     <MicIcon size={21} strokeWidth={2.1} fill={listening && !busy ? 'currentColor' : 'none'} />
@@ -401,13 +458,15 @@ function App() {
       {storageError && <p className="error">{ui.storageError}</p>}
       {!online && <p className="error">{ui.offline}</p>}
       {done ? <>
-        <Summary attempts={run.attempts} another={advance} home={() => goHome()} />
-        <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.sayAnother}</span></div>
+        <Summary attempts={run.attempts} another={advance} home={() => goHome()}>
+          <MethodBook book={book} teach={teach} />
+        </Summary>
+        {!dialog && <div className="command-mic">{activeMic}<span>{listening ? ui.listening : teachMethod ? ui.sayTeach : ui.sayAnother}</span></div>}
         {micError && <p className="error">{micError}</p>}
       </> : <>
         {!run ? <StoryPicker story={story} choose={value => { stopAudio(); setStory(value) }}
           customise={() => showDialog('custom')} begin={() => book.saved ? showDialog('replace') : begin(story)}
-          saved={book.saved} resume={resume} listen={() => say(question, 'fixed', true)} round={book.history.length} /> :
+          book={book} resume={resume} listen={() => say(question, 'fixed', true)} speaking={speaking} teach={teach} /> :
           <section className="workspace">
             <div className="paper">
               <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method}>
@@ -420,12 +479,16 @@ function App() {
               <div className="grid-paper">
                 <Working run={run} reading={reading} read={readStep} disabled={listening || busy} />
                 <div className={'reply' + (ready ? ' complete' : '')} role="status">
-                  {ready && <Check size={21} />}
+                  <Chiku mood={mood} />
                   <p>{prompt === question ? ui.explain : prompt}</p>
                   {!listening && !busy && (prompt !== question || ready) &&
                     <button className={'listen-link' + (speaking ? ' playing' : '')} aria-label={ui.replay}
                       onClick={() => say(prompt, 'fixed', true)}><Volume2 size={20} /></button>}
                 </div>
+                {translating && !listening && !busy && <div className="tools">
+                  <button className="listen-link" onClick={() => submit('show me')}><Lightbulb size={18} />{ui.showStep}</button>
+                </div>}
+                {run.phase === 'solo' && <PaperCheck ref={paper} lesson={lesson} session={run.session} say={say} disabled={busy || listening}/>}
                 {!listening && !busy && canHelp && <div className="tools">
                   <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>
                   <button className="text-button" onClick={() => showDialog('methods')}><ListOrdered size={17} />{run.coach ? ui.changeMethod : ui.stepByStep}</button>
@@ -471,9 +534,17 @@ function App() {
       </>}
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
-    {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, methods: ui.methodTitle,
+    {dialog && <Dialog title={{ custom: ui.customTitle, books: ui.books, methods: ui.methodTitle, teach: ui.teach,
       erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
       close={() => showDialog(null)}>
+      {dialog === 'teach' && <Teaching game={game} prompt={teachingPrompt(game, language)} busy={busy}
+        listening={listening} speaking={speaking} replay={() => say(teachingPrompt(game, language), 'tutor', true)}
+        finish={() => showDialog(null)}>
+        <div className="command-mic">{activeMic}<span>{busy ? ui.checking : listening ? ui.micStop : ui.speak}</span></div>
+        {interim && <p className="transcript">{interim}</p>}
+        {micError && <p className="error" role="alert">{micError}</p>}
+        {!listening && !busy && <NumberPad draft={draft} setDraft={setDraft} submit={submit} />}
+      </Teaching>}
       {dialog === 'books' && <Books data={data} switchBook={selectBook} erase={() => showDialog('erase')}
         toggleAuto={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} />}
       {dialog === 'custom' && <>
@@ -507,7 +578,7 @@ function App() {
             if (dialog === 'replace') return begin(story)
             resetControls()
             const empty = startRun(lesson)
-            apply({ ...run, session: empty.session, coach: null, pendingNumber: false })
+            apply({ ...run, session: empty.session, coach: null, notation: null, pendingNumber: false })
           }}>{dialog === 'erase' ? ui.erase : ui.start}</button>
         </div>
       </>}

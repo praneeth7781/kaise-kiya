@@ -28,7 +28,7 @@ function serviceError(status, code) {
   return Object.assign(error, { status, code })
 }
 
-async function requestSnapshot(fetchImpl, options, retries) {
+export async function requestSnapshot(fetchImpl, options, retries) {
   for (;;) {
     try {
       const response = await fetchImpl(endpoint, options)

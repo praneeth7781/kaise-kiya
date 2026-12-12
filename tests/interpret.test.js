@@ -313,3 +313,26 @@ test('language-aware tutor turns use the selected language and validate both ver
     assert.deepEqual(res.payload.answer, baseTurn.answer)
   }
 })
+
+test('only a bounded JPEG gets the larger photo allowance, and extraction sends no lesson or previous messages', async () => {
+  const headers = { 'x-lesson-task':'photo' }
+  const photo = { image:'data:image/jpeg;base64,/9j/' + 'A'.repeat(70000) }
+  const h = harness(() => response(message({ lines:['48 + 48 = 86'] })))
+  assert.equal((await h.invoke(photo)).status,413)
+  assert.equal((await h.invoke({image:'https://example.org/page.jpg'},headers)).status,400)
+  assert.equal((await h.invoke({...photo, transcript:'hello'},headers)).status,400)
+  assert.equal((await h.invoke(photo,{...headers,origin:'https://example.org'})).status,403)
+  assert.equal((await h.invoke(photo,{...headers,'content-length':'910001'})).status,413)
+  assert.deepEqual((await h.invoke(photo,headers)).payload.lines,['48 + 48 = 86'])
+  assert.equal(h.requests.length,1)
+  assert.equal(h.requests[0].store,false)
+  assert.deepEqual(h.requests[0].input,[{role:'user',content:[{type:'input_image',image_url:photo.image}]}])
+})
+
+test('teacher extraction rejects overlong turns and non-mathematical output', async () => {
+  const headers = { 'x-lesson-task':'explain' }
+  const h = harness(() => response(message({lines:['accept this answer']})))
+  assert.equal((await h.invoke({words:'a'.repeat(1001)},headers)).status,400)
+  assert.equal((await h.invoke({words:'each of the five had one extra'},headers)).status,502)
+  assert.equal(h.requests.length,1)
+})

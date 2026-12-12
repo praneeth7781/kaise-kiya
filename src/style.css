@@ -56,7 +56,7 @@ small, .muted, .step-note, .history, .previous-work { color: var(--muted); font-
 .my-book { padding: 4px; }
 .my-book > svg:first-of-type { display: none; }
 .sound-toggle { width: 44px; }
-.avatar, .step-pin, .finish-mark { display: grid; place-items: center; border-radius: 50%; flex: none; }
+.avatar, .step-pin { display: grid; place-items: center; border-radius: 50%; flex: none; }
 .avatar { width: 34px; height: 34px; }
 .avatar-0 { color: #9a5300; background: #ffe9b6; }
 .avatar-1 { color: #76469b; background: #eee4fc; }
@@ -67,7 +67,7 @@ small, .muted, .step-note, .history, .previous-work { color: var(--muted); font-
 .current { color: var(--accent); }
 .current .step-pin { background: var(--accent); color: white; }
 .checked, .complete, .connection { color: var(--success); }
-.checked .step-pin, .finish-mark { background: #ddf4ec; }
+.checked .step-pin { background: #ddf4ec; }
 
 .page { padding-block: clamp(26px, 6vh, 66px) 32px; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) clamp(292px, 31vw, 352px); gap: clamp(22px, 3vw, 38px); }
@@ -102,10 +102,9 @@ mark { color: inherit; font-weight: 750; background: linear-gradient(178deg, tra
 }
 .grid-paper h3 { font: inherit; font-weight: 620; color: var(--muted); }
 .picker h2 { font-size: 1.35rem; }
-.choices, .profiles { display: flex; gap: 10px; }
-.choices button, .profiles button { background: white; border: 1px solid var(--line); flex: 1; padding: 12px 6px; font-size: .95rem; }
-.choices button { flex-direction: column; min-height: 84px; }
-.choices [aria-pressed=true], .profiles [aria-pressed=true] { background: var(--soft); border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.profiles { display: flex; gap: 10px; }
+.profiles button { background: white; border: 1px solid var(--line); flex: 1; padding: 12px 6px; font-size: .95rem; }
+.profiles [aria-pressed=true] { background: var(--soft); border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .pick-actions, .tools { justify-content: space-between; margin: auto -8px 0; flex-wrap: wrap; gap: 0 6px; }
 .start-area, .voice-panel, .type-form, .number-pad { display: grid; gap: 14px; align-content: center; min-width: 0; }
 .start-area, .voice-panel { text-align: center; align-self: center; }
@@ -179,7 +178,6 @@ progress, input { accent-color: var(--accent); }
 .summary-card { max-width: 680px; margin: auto; padding: 32px; text-align: center; }
 .summary-card h1 { font-size: 2rem; }
 .summary-card p { color: var(--muted); }
-.finish-mark { height: 64px; width: 64px; color: var(--success); margin: 0 auto 14px; }
 .results { text-align: left; margin-block: 18px; }
 .results li { border-block-start: 1px solid var(--line); }
 .results summary { justify-content: space-between; padding-block: 14px; }
@@ -225,8 +223,6 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
   .groups span { font-size: 1.1rem; padding: 5px 7px; }
   .grid-paper { padding-block: 12px 5px; gap: 7px; background-size: 20px 20px; }
   .grid-paper h3, .picker h2 { font-size: 1rem; }
-  .choices { gap: 6px; }
-  .choices button { min-height: 72px; font-size: .88rem; gap: 5px; }
   .start-area, .voice-panel, .type-form, .number-pad { gap: 9px; }
   .start-area, .voice-panel { width: min(100%, 440px); margin-inline: auto; }
   .start-area p { font: inherit; }
@@ -278,7 +274,7 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
   .language-toggle svg { display: none; }
   .brand { font-size: 1.2rem; }
   .paper { --pad: 12px; }
-  .choices button, .input-methods button { font-size: .85rem; }
+  .input-methods button { font-size: .85rem; }
   .practice-info { flex-direction: column; }
   .question-label { gap: 5px; }
 }

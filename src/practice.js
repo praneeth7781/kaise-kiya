@@ -1,6 +1,7 @@
 import { identifyMethod, coachingStart, coachPrompt, coachReply, nextQuestions, methods } from './coaching.js'
 import { createSession, hearingPrompt, respond } from './reasoning.js'
 import { localFeedback, localTurn } from './localTurn.js'
+import { notationPrompt } from './notation.js'
 import { product, makeLesson, questionFor, validLesson, isStep, stories } from './lesson.js'
 
 export const phases = ['story', 'guided', 'solo']
@@ -10,7 +11,7 @@ export function startRun(story, level = 0, round = 0) {
   return {
     story, level, round, phase: 'story', attempts: [], method: null,
     session: { ...createSession(), prompt: story.question }, coach: null,
-    hints: 0, retries: 0, pendingNumber: false
+    hints: 0, retries: 0, errors: [], switches: 0, pendingNumber: false
   }
 }
 
@@ -22,6 +23,7 @@ export function currentPrompt(run, language = 'hi') {
   const { session, coach } = run
   const lesson = activeLesson(run)
   const en = language === 'en'
+  if (run.notation?.pending) return notationPrompt(run.notation, language)
   if (run.pendingNumber) return en ? 'I missed that number. Please say just the number again.' : 'आवाज़ साफ़ नहीं आई। बस वो संख्या दोबारा बोलो।'
   if (coach) return coachPrompt(lesson, coach, run.attempts[0], language)
   if (session.hearing) return hearingPrompt(session.hearing, language)
@@ -37,14 +39,17 @@ export function visibleRows(run) {
 }
 
 export function nextStage(run) {
-  if (run.phase === 'done' || !run.session.ready) return run
+  if (run.phase === 'done' || !run.session.ready || run.notation?.pending) return run
   const phase = phases[run.attempts.length + 1] || 'done'
   const attempt = {
     lesson: activeLesson(run), hints: run.hints, retries: run.retries,
+    assisted: Boolean(run.coach || run.hints || run.switches), switches: run.switches || 0, errors: run.errors || [],
+    notation: run.notation?.work || (run.notation?.shown ? 'shown' : null),
     method: run.coach?.method || identifyMethod(run.session.steps, activeLesson(run)),
     equations: visibleRows(run).filter(row => !row.status || row.status === 'verified').map(row => row.equation)
   }
-  const next = { ...run, phase, attempts: [...run.attempts, attempt], session: createSession(), hints: 0, retries: 0, coach: null }
+  const next = { ...run, phase, attempts: [...run.attempts, attempt], session: createSession(),
+    hints: 0, retries: 0, errors: [], switches: 0, coach: null, notation: null }
   if (phase === 'done') return next
   if (phase === 'guided') {
     next.method = attempt.method
@@ -58,18 +63,23 @@ export function nextStage(run) {
   return next
 }
 
-export function nextStory(previous, round, level) {
+export function nextStory(previous, round, level, method, recent = []) {
   const items = Object.keys(stories)
   const item = items[(items.indexOf(previous.item) + 1) % items.length]
-  const rates = [18, 24, 32, 39, 46, 28, 57, 49, 23, 36, 67, 78]
-  return makeLesson(item, rates[(round + level * 3) % rates.length], 2 + level + round % 3)
+  const quantity = method === 'double' ? (level === 2 ? 8 : 4) : Math.max(method === 'add' ? 3 : 2, 2 + level + round % 3)
+  const digits = method === 'round' ? [9, 8] : [2, 4, 3, 6, 7, 5]
+  const candidates = Array.from({ length: (4 + level * 2) * digits.length }, (_, i) =>
+    (1 + Math.floor(i / digits.length)) * 10 + digits[i % digits.length])
+  const ordered = candidates.map((_, i) => candidates[(round * 3 + i) % candidates.length])
+  const rate = ordered.find(n => n !== previous.rate && !recent.includes(n)) ?? ordered.find(n => n !== previous.rate)
+  return makeLesson(item, rate, quantity)
 }
 
 export function changeMethod(run, method) {
   const lesson = activeLesson(run)
   return {
     ...run, coach: coachingStart(lesson, method), session: { ...createSession(), prompt: lesson.question },
-    pendingNumber: false, hints: run.hints + 1
+    pendingNumber: false, switches: (run.switches || 0) + Number(run.coach?.method !== method)
   }
 }
 
@@ -80,8 +90,14 @@ export function giveHint(run) {
     return { ...run, hints: run.hints + 1, coach: { ...run.coach, mode: 'hint' } }
   }
   const method = run.method || (lesson.rate % 10 >= 7 ? 'round' : 'add')
-  if (!run.session.steps.length) return changeMethod(run, method)
+  if (!run.session.steps.length) return { ...changeMethod(run, method), hints: run.hints + 1, switches: run.switches || 0 }
   return { ...run, hints: run.hints + 1, session: { ...run.session, showHint: true } }
+}
+
+function recordError(run, expression, given, expected) {
+  if (given == null || expected == null || given === expected) return run
+  const errors = [...(run.errors || []), { expression, given, expected }].slice(-8)
+  return { ...run, errors, retries: run.retries + 1 }
 }
 
 export async function takeTurn(run, text, details, options) {
@@ -93,15 +109,31 @@ export async function takeTurn(run, text, details, options) {
     const coach = coachReply(run.coach, text, options?.language)
     if (coach) {
       const ready = coach.index === coach.plan.length
-      return { ...run, coach, pendingNumber: false, retries: run.retries + Number(coach.wrong != null),
+      const step = run.coach.plan[run.coach.index]
+      return { ...recordError(run, step.expression, coach.wrong, step.value), coach, pendingNumber: false,
         session: { ...run.session, ready, lastUtterance: text } }
     }
   }
   const session = (!uncertain && localTurn(lesson, text, run.session, options?.language)) ||
     await respond(run.session, text, details, { ...options, lesson, prompt: currentPrompt(run, options?.language) })
-  const mistake = session.steps.some(row => row.status === 'error') ||
-    (session.answer && session.answer.value !== product(lesson) && !session.ready)
-  return { ...run, session, coach: null, pendingNumber: false, retries: run.retries + Number(!!mistake) }
+  const next = { ...run, session, coach: null, pendingNumber: false }
+  if (session.hearing || session.ready) return next
+  const extra = Math.ceil(lesson.rate / 10) * 10 - lesson.rate
+  const overcount = extra * lesson.quantity
+  const subtotal = product(lesson) + overcount
+  if (extra && session.steps.some(row => row.status === 'error' &&
+        row.equation.startsWith(subtotal + ' − ' + extra + ' =') &&
+        !run.session.steps.some(old => old.status === 'error' && old.equation === row.equation))) {
+    return recordError(next, lesson.quantity + ' × ' + extra, extra, overcount)
+  }
+  const mistake = session.steps.find(row => row.status === 'error' && row.statedResult != null &&
+    !run.session.steps.some(old => old.id === row.id && old.status === 'error' &&
+      old.statedResult === row.statedResult && old.equation === row.equation))
+  if (mistake) return recordError(next, mistake.equation.split('=')[0].trim(), mistake.statedResult, mistake.expectedResult)
+  if (session.answer && session.answer.value !== run.session.answer?.value) {
+    return recordError(next, lesson.quantity + ' × ' + lesson.rate, session.answer.value, product(lesson))
+  }
+  return next
 }
 
 export function validRun(run) {

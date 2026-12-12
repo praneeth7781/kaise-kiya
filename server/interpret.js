@@ -1,7 +1,6 @@
 import { validTutorRequest } from './tutorSchema.js'
 import { tutorTurn } from './tutor.js'
-
-const maxBytes = 65536
+import { extract, validExtraction } from './extract.js'
 
 function reply(response, status, body) {
   if (response.destroyed || response.writableEnded) return
@@ -37,6 +36,8 @@ export function createInterpretMiddleware({
     }
     if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
       return fail(415, 'expected_json')
+    const task = request.headers['x-lesson-task']
+    const maxBytes = task === 'photo' ? 910000 : 65536
     if (Number(request.headers['content-length']) > maxBytes) return fail(413, 'request_too_large')
     if (!apiKey?.trim()) return fail(503, 'not_configured')
     if (inFlight >= 8) return fail(429, 'busy')
@@ -64,10 +65,10 @@ export function createInterpretMiddleware({
       } catch {
         return fail(400, 'invalid_request')
       }
-      if (!validTutorRequest(body)) return fail(400, 'invalid_request')
+      if (!(task ? validExtraction(task, body) : validTutorRequest(body))) return fail(400, 'invalid_request')
       deadline = setTimeout(() => controller.abort(), timeoutMs)
       const options = { apiKey, model, fetchImpl, signal: controller.signal }
-      const turn = await tutorTurn(body, options)
+      const turn = task ? await extract(task, body, options) : await tutorTurn(body, options)
       return reply(response, 200, turn)
     } catch (error) {
       if (controller.signal.aborted) return fail(504, 'provider_timeout')

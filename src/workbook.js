@@ -1,6 +1,7 @@
 import { validRun, nextStory } from './practice.js'
 import { makeLesson, validLesson } from './lesson.js'
 import { readNumbers } from './numbers.js'
+import { methods } from './coaching.js'
 
 const storageKey = 'kaise-kiya.books.v1'
 export const learners = ['सूरज', 'तारा', 'पत्ता']
@@ -14,6 +15,7 @@ export function loadBooks() {
       if (!validRun(book.saved)) book.saved = null
       book.history = book.history.filter(entry => entry.attempts.length === 3 &&
         entry.attempts.every(a => validLesson(a.lesson) && Array.isArray(a.equations)))
+      if (!book.progress) book.progress = book.history.reduceRight(addPractice, {})
     }
     return data
   } catch {
@@ -30,11 +32,32 @@ export function saveBooks(data) {
   }
 }
 
+function addPractice(progress = {}, entry) {
+  const item = entry.attempts[0].lesson.item
+  const places = { ...progress.places, [item]: (progress.places?.[item] || 0) + 1 }
+  const examples = { ...progress.examples }
+  for (const attempt of [entry.attempts[0], entry.attempts[2]]) {
+    if (attempt.hints || attempt.assisted || !attempt.equations.length || !Object.hasOwn(methods, attempt.method)) continue
+    examples[attempt.method] = { lesson: attempt.lesson, equations: attempt.equations }
+  }
+  return { ...progress, places, examples }
+}
+
+export function recordTeaching(data, method) {
+  const books = [...data.books]
+  const book = books[data.active]
+  if (!book.progress?.examples?.[method]) return data
+  const taught = { ...book.progress.taught, [method]: true }
+  books[data.active] = { ...book, progress: { ...book.progress, taught } }
+  return { ...data, books }
+}
+
 export function recordRun(data, run) {
   const books = [...data.books]
   const book = { ...books[data.active], saved: run }
   if (run?.phase === 'done') {
     const entry = { date: Date.now(), attempts: run.attempts, round: run.round, level: run.level }
+    book.progress = addPractice(book.progress, entry)
     book.history = [entry, ...book.history].slice(0, 24)
     book.saved = null
   }
@@ -46,9 +69,15 @@ export function recommendation(book) {
   const last = book.history[0]
   if (!last) return { story: makeLesson('mangoes', 48, 3), level: 0, round: 0 }
   const solo = last.attempts[2]
-  const level = Math.max(0, Math.min(2, last.level + (solo.hints || solo.retries ? -1 : 1)))
+  const level = Math.max(0, Math.min(2, last.level + (solo.assisted || solo.hints || solo.retries ? -1 : 1)))
   const round = last.round + 1
-  return { story: nextStory(last.attempts[0].lesson, round, level), level, round }
+  const recent = book.history.slice(0, 2).flatMap(entry => entry.attempts.map(a => a.lesson.rate))
+  const reviewExtras = last.attempts.some(({ errors, lesson }) => {
+    const extra = Math.ceil(lesson.rate / 10) * 10 - lesson.rate
+    return errors?.some(error => error.expression === lesson.quantity + ' × ' + extra && error.given === extra)
+  })
+  const method = reviewExtras ? 'round' : solo.method
+  return { story: nextStory(last.attempts[0].lesson, round, level, method, recent), level, round, method, reviewExtras }
 }
 
 export function spokenStory(text, currentItem, language) {
