@@ -86,9 +86,13 @@ export function createVoice(callbacks = {}, browser = window) {
   const language = callbacks.language === 'en' ? 'en' : 'hi'
   const en = language === 'en'
   const locale = language + '-IN'
+  const apple = browser.webkit?.messageHandlers?.kaiseSpeech
   const micErrors = {
-    'not-allowed': en ? 'Allow microphone access, then try again.' : 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
-    'service-not-allowed': en ? 'This browser doesn’t allow speech recognition.' : 'इस ब्राउज़र में आवाज़ पहचानने की अनुमति नहीं है।',
+    'not-allowed': apple ? (en ? 'Allow the microphone for Kaise Kiya in iPhone Settings.' : 'iPhone की सेटिंग्स में Kaise Kiya के लिए माइक चालू करो।') :
+      (en ? 'Allow microphone access, then try again.' : 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।'),
+    'service-not-allowed': apple ? (en ? 'Allow Speech Recognition for Kaise Kiya in iPhone Settings.' : 'iPhone की सेटिंग्स में Kaise Kiya के लिए Speech Recognition चालू करो।') :
+      (en ? 'This browser doesn’t allow speech recognition.' : 'इस ब्राउज़र में आवाज़ पहचानने की अनुमति नहीं है।'),
+    interrupted: en ? 'Speech recognition stopped. Tap the mic to try again.' : 'आवाज़ पहचानना रुक गया। माइक दबाकर फिर बोलो।',
     'audio-capture': en ? 'Check your microphone and try again.' : 'माइक नहीं मिल रहा। माइक जाँचकर फिर कोशिश करें।',
     'language-not-supported': en ? 'English speech recognition isn’t available on this device.' : 'इस फ़ोन पर हिन्दी में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।',
     network: en ? 'Check your internet connection and try speaking again.' : 'आवाज़ पहचानने के लिए इंटरनेट जाँचें और फिर कोशिश करें।',
@@ -99,7 +103,7 @@ export function createVoice(callbacks = {}, browser = window) {
   const noVoice = en ? 'No English voice found. Enable one on your device and tap “Listen again”.' : 'फ़ोन में हिन्दी आवाज़ नहीं मिली। “फिर से सुनें” दबाओ।'
   const deviceTimeout = en ? 'Audio took too long to start. Tap “Listen again”.' : 'आवाज़ शुरू होने में देर हुई। “फिर से सुनें” दबाओ।'
   const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
-  const supported = Boolean(Recognition) && browser.isSecureContext !== false
+  const supported = Boolean(apple || Recognition) && browser.isSecureContext !== false
   const synthesis = browser.speechSynthesis
   function deviceVoice() {
     try {
@@ -142,6 +146,8 @@ export function createVoice(callbacks = {}, browser = window) {
     clearTimeout(current.restart)
     clearTimeout(current.stopDeadline)
     clearTimeout(current.silence)
+    clearTimeout(current.noWords)
+    current.disconnect?.()
     if (current.mic) {
       current.mic.onstart = current.mic.onresult = current.mic.onend = current.mic.onerror = current.mic.onnomatch = null
       try { current.mic.abort() } catch { /* The service can already be closed. */ }
@@ -171,6 +177,41 @@ export function createVoice(callbacks = {}, browser = window) {
     else callbacks.onError?.(micRetry, '')
   }
 
+  function update(current, partial) {
+    current.partial = partial
+    callbacks.onInterim?.(words(capture(current)))
+    clearTimeout(current.silence)
+    if (!partial.length) return
+    clearTimeout(current.noWords)
+    if (current.autoStop && !current.finishing) {
+      current.silence = setTimeout(() => {
+        if (session === current) stop()
+      }, 3800)
+    }
+  }
+
+  function listenOnPhone(current) {
+    const id = browser.crypto.randomUUID()
+    const send = action => apple.postMessage({ id, action, language: locale })
+    const receive = ({ detail }) => {
+      if (session !== current || detail?.id !== id) return
+      const { event, value } = detail
+      if (event === 'ready') {
+        clearTimeout(current.noWords)
+        current.noWords = setTimeout(() => fail(current, micRetry), 15000)
+        callbacks.onListening?.(true)
+      } else if (event === 'words' && value?.trim()) {
+        update(current, [[{ transcript: value.trim(), confidence: 0 }]])
+      } else if (event === 'end') finish(current)
+      else if (event === 'error') fail(current, micErrors[value] || micRetry)
+    }
+    current.mic = { stop: () => send('stop'), abort: () => send('abort') }
+    current.disconnect = () => browser.removeEventListener('kaise-speech', receive)
+    browser.addEventListener('kaise-speech', receive)
+    current.noWords = setTimeout(() => fail(current, micErrors['audio-capture']), 30000)
+    try { send('start') } catch { fail(current, micErrors['audio-capture']) }
+  }
+
   function listen(current) {
     if (session !== current) return
     const mic = new Recognition()
@@ -186,16 +227,10 @@ export function createVoice(callbacks = {}, browser = window) {
     }
     mic.onresult = event => {
       if (!active()) return
-      current.partial = Array.from(event.results, result =>
+      const partial = Array.from(event.results, result =>
         Array.from(result, match => ({ transcript: match.transcript.trim(), confidence: match.confidence }))
       ).filter(matches => matches[0]?.transcript)
-      callbacks.onInterim?.(words(capture(current)))
-      clearTimeout(current.silence)
-      if (current.autoStop && !current.finishing && current.partial.length) {
-        current.silence = setTimeout(() => {
-          if (session === current) stop()
-        }, 3800)
-      }
+      update(current, partial)
     }
     mic.onerror = event => {
       if (!active() || event.error === 'no-speech') return
@@ -225,7 +260,8 @@ export function createVoice(callbacks = {}, browser = window) {
     session = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null, autoStop }
     retrySegments = []
     callbacks.onInterim?.(words(session.completed))
-    callbacks.onListening?.(true)
+    callbacks.onListening?.(true, Boolean(apple))
+    if (apple) return listenOnPhone(session)
     listen(session)
   }
 

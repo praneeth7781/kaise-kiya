@@ -37,6 +37,80 @@ function harness(overrides = {}, language) {
 
 const match = (transcript, confidence = 0.9) => ({ transcript, confidence })
 
+function phone(language = 'en') {
+  const messages = []
+  const page = new EventTarget()
+  const state = harness({
+    crypto: globalThis.crypto,
+    webkit: { messageHandlers: { kaiseSpeech: { postMessage: message => messages.push(message) } } },
+    addEventListener: page.addEventListener.bind(page),
+    removeEventListener: page.removeEventListener.bind(page)
+  }, language)
+  const emit = (event, value = '', id = messages.at(-1).id) =>
+    page.dispatchEvent(new CustomEvent('kaise-speech', { detail: { id, event, value } }))
+  return { ...state, messages, emit }
+}
+
+test('iPhone uses a fresh native turn after playback and ignores the previous transcript', async () => {
+  const { voice, submissions, errors, messages, emit, mics, spoken } = phone()
+  voice.start()
+  const first = messages[0]
+  assert.equal(first.language, 'en-IN')
+  emit('ready')
+  emit('words', 'I doubled 48')
+  emit('words', 'I doubled 48 and got 96 then added 48 and got 144')
+  voice.stop()
+  assert.equal(messages.at(-1).action, 'stop')
+  emit('end')
+  await voice.speak('How would you write that step?')
+  spoken[0].onend()
+  voice.start()
+  assert.notEqual(messages.at(-1).id, first.id)
+  emit('ready')
+  emit('words', '144', first.id)
+  emit('end', '', first.id)
+  emit('words', '48 plus')
+  voice.stop()
+  emit('words', '48 plus 48')
+  emit('end')
+  assert.deepEqual(submissions.map(s => s.text), ['I doubled 48 and got 96 then added 48 and got 144', '48 plus 48'])
+  assert.deepEqual(mics, [])
+  assert.deepEqual(errors, [])
+})
+
+test('native silence releases the mic, a Hindi retry can finish automatically, and cancellation drops late events', t => {
+  t.mock.timers.enable({apis:['setTimeout']})
+  const { voice, messages, emit, errors, submissions } = phone('hi')
+  voice.start(true)
+  assert.equal(messages[0].language, 'hi-IN')
+  emit('ready')
+  t.mock.timers.tick(15001)
+  assert.equal(messages.at(-1).action, 'abort')
+  assert.equal(errors.length, 1)
+  voice.start(true)
+  emit('ready')
+  emit('words', 'तीन गुणा दो')
+  t.mock.timers.tick(3801)
+  assert.equal(messages.at(-1).action, 'stop')
+  t.mock.timers.tick(2501)
+  assert.equal(submissions[0].text, 'तीन गुणा दो')
+  voice.start()
+  voice.destroy()
+  emit('words', 'छह')
+  emit('end')
+  assert.equal(submissions.length, 1)
+})
+
+test('iPhone permission failures lead to actionable instructions and can be retried', () => {
+  const { voice, emit, errors } = phone()
+  voice.start()
+  emit('error', 'not-allowed')
+  assert.match(errors[0].message, /microphone.*iPhone Settings/)
+  voice.start()
+  emit('error', 'service-not-allowed')
+  assert.match(errors[1].message, /Speech Recognition.*iPhone Settings/)
+})
+
 test('thinking pauses keep a turn open; a late final replaces its interim result after stop', async () => {
   const { voice, mics, submissions, listening, previews } = harness()
   voice.start()

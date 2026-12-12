@@ -173,6 +173,8 @@ function Practice({ family }) {
   const [game, setGame] = useState(null)
   const [custom, setCustom] = useState(null)
   const [listening, setListening] = useState(false)
+  const [startingMic, setStartingMic] = useState(false)
+  const micStatus = startingMic ? ui.startingMic : ui.listening
   const [speaking, setSpeaking] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [micError, setMicError] = useState('')
@@ -214,7 +216,8 @@ function Practice({ family }) {
     document.querySelector('meta[name="description"]').content = ui.description
     const audio = createVoice({
       language,
-      onListening(active) {
+      onListening(active, starting = false) {
+        setStartingMic(starting)
         setListening(active)
         if (!active) setFinishing(false)
       },
@@ -583,7 +586,7 @@ function Practice({ family }) {
         <Summary attempts={run.attempts} another={advance} home={() => goHome()}>
           <MethodBook book={book} teach={teach} />
         </Summary>
-        {!dialog && <div className="command-mic">{activeMic}<span>{listening ? ui.listening : teachMethod ? ui.sayTeach : ui.sayAnother}</span></div>}
+        {!dialog && <div className="command-mic">{activeMic}<span>{listening ? micStatus : teachMethod ? ui.sayTeach : ui.sayAnother}</span></div>}
         {micError && <p className="error">{micError}</p>}
       </> : <>
         {!run ? <StoryPicker story={story} choose={chooseStory} mobile={mobile}
@@ -624,16 +627,16 @@ function Practice({ family }) {
               {ready && <button className="button primary advance" onClick={advance}>
                 {at === 0 ? ui.sameMethod : at === 1 ? ui.onYourOwn : ui.review}<ArrowRight size={20} />
               </button>}
-              {ready && <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.sayNext}</span></div>}
+              {ready && <div className="command-mic">{activeMic}<span>{listening ? micStatus : ui.sayNext}</span></div>}
               {!ready && (listening || busy) && <>
                 <div className="voice-visual"><Wave />{activeMic}<Wave flip /></div>
-                <h3 aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : ui.listening}</h3>
+                <h3 aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : micStatus}</h3>
               </>}
               {slow && <button className="listen-link" onClick={() => {
                 stopChecking()
                 showDialog('methods')
               }}>{ui.skipWait}</button>}
-              {!ready && !busy && listening && <p>{data.autoStop ? ui.pause : ui.tapToStop}</p>}
+              {!ready && !busy && listening && !startingMic && <p>{data.autoStop ? ui.pause : ui.tapToStop}</p>}
               {interim && <p className="transcript">{interim}</p>}
               {!ready && !listening && !checking && transcript && (!mobile || failed || !visibleRows(run).length) &&
                 <p className="transcript"><span>{ui.youSaid}</span> “{transcript}”</p>}
@@ -676,7 +679,7 @@ function Practice({ family }) {
       {dialog === 'teach' && <Teaching game={game} prompt={teachingPrompt(game, language)} busy={busy}
         listening={listening} speaking={speaking} replay={() => say(teachingPrompt(game, language), 'tutor', true)}
         finish={() => showDialog(null)}>
-        <div className="command-mic">{activeMic}<span>{busy ? ui.checking : listening ? ui.micStop : ui.speak}</span></div>
+        <div className="command-mic">{activeMic}<span>{busy ? ui.checking : startingMic ? ui.startingMic : listening ? ui.micStop : ui.speak}</span></div>
         {interim && <p className="transcript">{interim}</p>}
         {micError && <p className="error" role="alert">{micError}</p>}
         {!listening && !busy && <NumberPad draft={draft} setDraft={setDraft} submit={submit} />}
@@ -688,7 +691,7 @@ function Practice({ family }) {
       {dialog === 'avatar' && <AvatarPicker family={family} close={() => showDialog(null)} />}
       {dialog === 'custom' && <>
         <p className="muted">{ui.storyExample}</p>
-        <div className="command-mic">{activeMic}<span>{listening ? ui.listening : ui.speakStory}</span></div>
+        <div className="command-mic">{activeMic}<span>{listening ? micStatus : ui.speakStory}</span></div>
         {interim && <p className="transcript">{interim}</p>}
         {micError && <p className="error">{micError}</p>}
         <div className="fields">

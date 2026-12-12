@@ -67,7 +67,7 @@ cp -n .env.example .env.local
 
 Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6.2-sol`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the reply in both languages. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
 
-The browser handles transcription and may use a network speech service. Free-form turns send the transcript and recent lesson context to the tutor. The app does not send microphone recordings to its backend.
+Web browsers use their speech service. The iPhone app uses Apple Speech when the native microphone bridge is installed. Both may use network recognition. Free-form turns send the transcript and recent lesson context to the tutor. The app does not send microphone recordings to its backend.
 
 ### Chiku’s voice
 

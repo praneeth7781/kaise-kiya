@@ -79,6 +79,7 @@ const labels = {
   methodFirst: ['पहले अपना तरीका बताओ।', 'Explain your method first.'],
   micStop: ['बोलना पूरा हुआ', 'Finish speaking'],
   micStart: ['माइक चालू करें', 'Turn on microphone'],
+  startingMic: ['माइक चालू हो रहा है…', 'Starting mic…'],
   listening: ['सुन रहे हैं…', 'Listening…'],
   sayAnother: ['“एक और सवाल” बोलो', 'Say “one more question”'],
   sayTeach: ['“चीकू को सिखाओ” या “एक और सवाल” बोलो', 'Say “teach Chiku” or “one more question”'],
