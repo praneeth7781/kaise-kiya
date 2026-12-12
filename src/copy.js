@@ -6,7 +6,7 @@ import { learners } from './workbook.js'
 
 const labels = {
   pageTitle: ['आज का अभ्यास', 'Today’s practice'],
-  description: ['हिंदी या Hinglish में बोलकर गणित का अपना तरीका समझाएँ।', 'Practise multiplication by explaining your method in English.'],
+  description: ['हिंदी या Hinglish में बोलकर गणित का अपना तरीका समझाएँ।', 'Practise multiplication by explaining your method.'],
   home: ['Kaise Kiya? होम', 'Kaise Kiya? home'],
   install: ['ऐप इंस्टॉल करें', 'Install app'],
   installShare: ['Safari में शेयर बटन दबाएँ।', 'In Safari, tap Share.'],
@@ -20,7 +20,7 @@ const labels = {
   offline: ['इंटरनेट बंद है। अभी लिखकर या एक-एक कदम में अभ्यास करो।', 'You’re offline. Type your answer or try a step at a time.'],
   back: ['वापस', 'Back'],
   heading: ['आज कहाँ चलें?', 'Where shall we go today?'],
-  intro: ['हिंदी या Hinglish में बोलो। तुम्हारे तरीके से गणित सीखेंगे।', 'Explain your thinking in English. We’ll use your method to practise maths.'],
+  intro: ['हिंदी या Hinglish में बोलो। तुम्हारे तरीके से गणित सीखेंगे।', 'Explain your thinking in your own words. We’ll use your method to practise maths.'],
   listen: ['सवाल सुनो', 'Listen'],
   shuffle: ['सवाल बदलो', 'Shuffle'],
   custom: ['अपना सवाल', 'My question'],
@@ -67,7 +67,7 @@ const labels = {
   hint: ['हिंट लो', 'Get a hint'],
   closeTyping: ['बंद करो', 'Close'],
   type: ['लिखकर बताएँ', 'Type answer'],
-  typeLabel: ['अपना जवाब हिंदी या Hinglish में लिखो', 'Type your answer in English'],
+  typeLabel: ['अपना जवाब हिंदी या Hinglish में लिखो', 'Type your answer'],
   send: ['जवाब भेजें', 'Send answer'],
   check: ['जाँचो', 'Check'],
   eraseDigit: ['पिछला अक्षर मिटाओ', 'Delete previous character'],
