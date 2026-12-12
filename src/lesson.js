@@ -1,3 +1,5 @@
+import { journeyText, makeJourney, formula } from './journeys.js'
+import { calculate } from '../server/calculator.js'
 import { hindiNumber } from './numbers.js'
 
 export const openingQuestion = 'आम अड़तालीस रुपये किलो हैं। तीन किलो आम के कितने रुपये होंगे?'
@@ -6,7 +8,9 @@ export const lessonContext = Object.freeze({ rate: 48, kilograms: 3, currency: '
 export const stories = {
   mangoes: { title: 'आम की दुकान', unit: 'किलो', rate: 48, quantity: 3 },
   notebooks: { title: 'कॉपी की दुकान', unit: 'कॉपी', rate: 27, quantity: 4 },
-  tickets: { title: 'बस का सफ़र', unit: 'टिकट', rate: 19, quantity: 5 }
+  tickets: { title: 'बस का सफ़र', unit: 'टिकट', rate: 19, quantity: 5 },
+  sweets: { title: 'मिठाई की दुकान' },
+  cricket: { title: 'क्रिकेट का मैदान' }
 }
 
 export function makeLesson(item, rate, quantity) {
@@ -25,6 +29,7 @@ export function makeLesson(item, rate, quantity) {
 }
 
 export function questionFor(lesson, language) {
+  if (lesson.kind) return journeyText(lesson, language)
   if (language !== 'en') return lesson.question
   const { item, rate, quantity = lesson.kilograms } = lesson
   return {
@@ -37,6 +42,10 @@ export function questionFor(lesson, language) {
 
 export function validLesson(lesson) {
   if (!lesson || typeof lesson !== 'object') return false
+  if (lesson.kind) {
+    const rebuilt = makeJourney(lesson.kind, lesson.values, lesson.item === 'practice')
+    return !!rebuilt && hasFields(lesson, Object.keys(rebuilt)) && rebuilt.item === lesson.item && rebuilt.question === lesson.question
+  }
   const expected = Object.hasOwn(lesson, 'kilograms') ? lessonContext :
     makeLesson(lesson.item, lesson.rate, lesson.quantity)
   return !!expected && hasFields(lesson, Object.keys(expected)) &&
@@ -44,6 +53,7 @@ export function validLesson(lesson) {
 }
 
 export function product(lesson) {
+  if (lesson.kind) return calculate(formula(lesson)).result
   return lesson.rate * (lesson.quantity ?? lesson.kilograms)
 }
 

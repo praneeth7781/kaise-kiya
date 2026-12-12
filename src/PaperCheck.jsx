@@ -29,6 +29,7 @@ function comparison({ status, expression, written, said, index }, en) {
     retry: `Look at line ${index}. You wrote ${written}. What do you get for ${expression}?`,
     partial: `The lines add up, but ${written} doesn’t finish this question. What comes next?`,
     explain: 'These calculations check out. Tell me how they solve the question.',
+    connect: 'The total matches. Show how these lines use the numbers in the question, or add the missing step.',
     agrees: 'The calculations check out and the totals agree. You can use different methods.'
   } : {
     unclear: 'नंबर और निशान फिर देखो। हर लाइन में एक हिसाब, बराबर और जवाब लिखो।',
@@ -37,6 +38,7 @@ function comparison({ status, expression, written, said, index }, en) {
     retry: `लाइन ${index} पर ${written} लिखा है। ${expression} कितना होता है?`,
     partial: `लाइनें सही हैं। ${written} के बाद सवाल पूरा करने के लिए क्या करोगे?`,
     explain: 'ये हिसाब सही है। अब बताओ, इससे सवाल कैसे हल किया?',
+    connect: 'जवाब मिल गया। सवाल के नंबरों से यहाँ तक कैसे पहुँचे? बीच का कदम लिखो।',
     agrees: 'हिसाब सही है और दोनों जवाब मिलते हैं। अलग तरीकों से भी कर सकते हो।'
   })[status]
 }

@@ -1,4 +1,4 @@
-import { reply, readJson } from './http.js'
+import { reply, readJson, checkJsonPost } from './http.js'
 import { validTutorRequest } from './tutorSchema.js'
 import { tutorTurn } from './tutor.js'
 import { extract, validExtraction } from './extract.js'
@@ -13,20 +13,7 @@ export function createInterpretMiddleware({
   return async function interpret(request, response, next) {
     if (request.url?.split('?')[0] !== '/api/interpret') return next()
     const fail = (status, code) => reply(response, status, { error: { code } })
-    if (request.method !== 'POST') {
-      response.setHeader('Allow', 'POST')
-      return fail(405, 'method_not_allowed')
-    }
-    const origin = request.headers.origin
-    if (origin) {
-      try {
-        if (new URL(origin).host !== request.headers.host) return fail(403, 'foreign_origin')
-      } catch {
-        return fail(403, 'foreign_origin')
-      }
-    }
-    if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
-      return fail(415, 'expected_json')
+    if (!checkJsonPost(request, response, fail)) return
     const task = request.headers['x-lesson-task']
     const maxBytes = task === 'photo' ? 910000 : 65536
     if (Number(request.headers['content-length']) > maxBytes) return fail(413, 'request_too_large')

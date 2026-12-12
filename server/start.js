@@ -5,9 +5,14 @@ import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createFamilyMiddleware } from './family.js'
 import { createInterpretMiddleware } from './interpret.js'
+import { createSpeechMiddleware } from './speech.js'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const family = createFamilyMiddleware(process.env.FAMILY_DATABASE_URL)
+const speech = createSpeechMiddleware({
+  apiKey: process.env.SARVAM_API_KEY,
+  enabled: () => process.env.SARVAM_ENABLED === 'true'
+})
 const interpret = createInterpretMiddleware({ apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || undefined })
 const mime = {
   '.webmanifest': 'application/manifest+json',
@@ -41,6 +46,6 @@ catch { throw new Error('Build the app with npm run build before starting the pr
 const host = process.env.HOST || '127.0.0.1'
 const port = Number(process.env.PORT || 5184)
 const server = createServer({ requestTimeout: 30000, headersTimeout: 15000 }, (req, res) => {
-  interpret(req, res, () => family(req, res, () => serveFile(req, res)))
+  speech(req, res, () => interpret(req, res, () => family(req, res, () => serveFile(req, res))))
 })
 server.listen(port, host, () => console.log('Kaise Kiya? listening at http://' + host + ':' + server.address().port))

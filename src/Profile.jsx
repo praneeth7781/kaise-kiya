@@ -4,7 +4,8 @@ import {
   Play, Rocket, Star, Sun, Trash2, Volume2
 } from 'lucide-react'
 import { useCopy } from './copy.js'
-import { avatarFor, avatars, learnerName, learnerProgress, maxNameLength, recommendation } from './workbook.js'
+import { formula } from './journeys.js'
+import { practiceStats, suggestion, avatarFor, avatars, learnerName, learnerProgress, maxNameLength, recommendation } from './workbook.js'
 import { activeLesson, phases } from './practice.js'
 import { spokenEquation } from './coaching.js'
 import { questionFor } from './lesson.js'
@@ -62,15 +63,14 @@ function NextPractice({ book, next, start, listen, speaking }) {
   const { saved } = book
   const lesson = saved ? activeLesson(saved) : next.story
   const phase = saved && ui.phaseTitles[phases.indexOf(saved.phase)]
-  const hint = next.reviewExtras ? ui.countExtras : next.method ? ui.tryAgain(ui.methods[next.method]) : ui.howToStart
+  const hint = suggestion(next, ui)
   return <section className="next-practice">
     <div className="row-heading">
       <h2>{saved ? ui.resume : ui.upNext}</h2>
       <Chiku mood={speaking ? 'talking' : 'hello'} />
     </div>
     <div>
-      <strong>{lesson.item === 'practice' ? lesson.quantity + ' × ' + lesson.rate :
-        ui.unitPrice(lesson.item, lesson.rate) + ' ' + ui.cost(lesson.item, lesson.quantity ?? lesson.kilograms)}</strong>
+      <strong>{lesson.item === 'practice' ? formula(lesson) : questionFor(lesson, ui.language)}</strong>
       <p>{phase || hint}</p>
     </div>
     <div className="actions">
@@ -125,7 +125,7 @@ function PracticeHistory({ book, independent, rounds, mobile }) {
       return <details className="review" key={entry.date}>
         <summary>
           {mobile && <StoryArt item={lesson.item} illustration />}
-          <span>{ui.stories[lesson.item].title}<small>{lesson.quantity ?? lesson.kilograms} × {lesson.rate} · {ui.methods[method]}</small></span>
+          <span>{ui.stories[lesson.item].title}<small>{formula(lesson)} · {ui.methods[method]}</small></span>
           <time>{new Date(entry.date).toLocaleDateString(ui.language + '-IN', { day: 'numeric', month: 'short' })}</time>
           <ChevronRight size={18} />
         </summary>
@@ -135,6 +135,34 @@ function PracticeHistory({ book, independent, rounds, mobile }) {
     {book.history.length > 3 && <button className="listen-link" aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}>{expanded ? ui.showFewer : ui.allRounds(book.history.length)}</button>}
   </section>
+}
+
+function FamilyInsights({ book, next, start }) {
+  const ui = useCopy()
+  const en = ui.language === 'en'
+  const stats = practiceStats(book)
+  const resume = book.saved
+  return <details className="family-insights">
+    <summary>{en ? 'For parents · Practice notes' : 'माता-पिता के लिए · अभ्यास की झलक'}</summary>
+    {!stats.length ? <p>{ui.empty}</p> : <>
+      <p>{en ? 'Final questions solved without hints or revealed steps in the last ' + (book.history.length === 1 ? 'round.' : book.history.length + ' rounds.') :
+        'पिछले ' + book.history.length + ' अभ्यास में बिना मदद या कदम देखे हल किए गए आखिरी सवाल।'}</p>
+      {stats.map(({ item, independent, rounds, last, repeated, usage, pattern, cleanReturn }) => <div key={item}>
+        <strong>{ui.skills[item]} · {independent}/{rounds}</strong>
+        {Object.entries(usage).map(([id,n]) => <p key={id}>{ui.methods[id]} · {n}
+          {book.progress?.taught?.[id] && (en ? ' · Taught Chiku' : ' · चीकू को सिखाया')}</p>)}
+        {cleanReturn && <p>{en ? 'After a previous retry or hint, the latest final question took one try without help.' :
+          'पहले मदद या दोबारा कोशिश लगी। इस बार आखिरी सवाल पहली कोशिश में खुद हल किया।'}</p>}
+        {pattern && <p>{en ? 'Repeated difficulty · ' : 'बार-बार अटके · '}{pattern === 'round' ? ui.methods.round : pattern}</p>}
+        {!!repeated && <p>{en ? 'Needed another try or help in ' + repeated + (repeated === 1 ? ' round.' : ' rounds.') : repeated + ' बार मदद या दोबारा कोशिश की ज़रूरत पड़ी।'}</p>}
+        {last && <p>{en ? 'Revisit' : 'दोहराएँ'} · {last.expression} = {last.expected}
+          {en ? ' (answered ' + last.given + ')' : ' (जवाब था ' + last.given + ')'}</p>}
+      </div>)}
+      <p>{resume ? ui.stories[resume.story.item].title : suggestion(next, ui)}</p>
+      <button className="listen-link" onClick={() => start(next.story)}>{resume ? (en ? 'Resume' : 'जारी रखें') :
+        (en ? 'Practise · ' : 'अभ्यास करें · ') + ui.stories[next.story.item].title} <ArrowRight size={16}/></button>
+    </>}
+  </details>
 }
 
 export function Profile({ family, switchBook, open, choose, start, teach, listen, speaking, mobile, notebook, install }) {
@@ -189,6 +217,7 @@ export function Profile({ family, switchBook, open, choose, start, teach, listen
       {methods}
       {lessons}
     </div>}
+    <FamilyInsights key={active} book={book} next={next} start={start} />
     <div className="profile-settings">
       <FamilyLink family={family} open={() => open('family')} />
       <label className="auto"><input type="checkbox" checked={data.autoStop}

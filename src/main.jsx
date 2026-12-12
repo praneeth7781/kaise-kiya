@@ -9,15 +9,16 @@ import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource-variable/noto-sans-devanagari/wght.css'
 import { makeLesson, questionFor } from './lesson.js'
-import { createVoice } from './voice.js'
-import { methods, spokenEquation, voiceCommand } from './coaching.js'
+import { createVoice, watchVoiceMode } from './voice.js'
+import { journeyAt } from './journeys.js'
+import { approaches, spokenEquation, voiceCommand } from './coaching.js'
 import {
   activeLesson, changeMethod, currentPrompt, giveHint, nextStage, phases,
   startRun, takeTurn, visibleRows
 } from './practice.js'
 import { useFamily } from './useFamily.js'
 import { FamilyPanel, familyTitle } from './Family.jsx'
-import { avatarFor, recommendation, recordRun, recordTeaching, spokenStory } from './workbook.js'
+import { avatarFor, recommendation, recordRun, recordTeaching, spokenStory, suggestion } from './workbook.js'
 import { Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Avatar, AvatarPicker, LearnerNames, Profile } from './Profile.jsx'
 import { Chiku, MethodBook, Neighbourhood, StoryArt, Teaching } from './Neighbourhood.jsx'
@@ -46,6 +47,13 @@ function Wave({ flip }) {
 function StoryOptions({ story, choose, customise, book }) {
   const ui = useCopy()
   function shuffle() {
+    if (story.kind) {
+      const next = recommendation(book, story.item)
+      let index = 1 + Math.floor(Math.random() * 48)
+      let lesson = journeyAt(story.kind, index, next.level)
+      if (String(lesson.values) === String(story.values)) lesson = journeyAt(story.kind, ++index, next.level)
+      return choose(lesson)
+    }
     const rate = 11 + (story.rate - 11 + 1 + Math.floor(Math.random() * 88)) % 89
     choose(makeLesson(story.item, rate, 2 + Math.floor(Math.random() * 8)))
   }
@@ -86,12 +94,15 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
   const ui = useCopy()
   const { saved } = book
   const next = recommendation(book)
-  const suggested = !saved && next.method && ['item','quantity','rate'].every(key => next.story[key] === story[key])
+  const suggested = !saved && next.method && next.story.question === story.question
   const pickUp = saved && <button className="resume" onClick={resume}>
     <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
   </button>
   if (mobile) return <OpenNotebook story={story} begin={begin} listen={listen} speaking={speaking}
-    changeStory={changeStory} notebook={notebook}>{pickUp}</OpenNotebook>
+    changeStory={changeStory} notebook={notebook}>
+    {pickUp}
+    {suggested && <p className="practice-why">{suggestion(next, ui)}</p>}
+  </OpenNotebook>
   return <section className="workspace picker">
     <div className="paper">
       <ProblemCard lesson={story}>
@@ -106,7 +117,7 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
       {pickUp}
       <div className="welcome">
         <Chiku mood={speaking ? 'talking' : 'hello'} />
-        <p>{!suggested ? ui.howToStart : next.reviewExtras ? ui.countExtras : ui.tryAgain(ui.methods[next.method])}</p>
+        <p>{suggested ? suggestion(next, ui) : ui.howToStart}</p>
       </div>
       <button className={'button start ' + (saved ? 'secondary' : 'primary')} onClick={() => begin()}>
         <Play size={18} fill="currentColor" />{saved ? ui.newPractice : ui.start}
@@ -130,8 +141,8 @@ function NumberPad({ draft, setDraft, submit }) {
       <button type="button" aria-label={ui.eraseDigit} onClick={() => setDraft(draft.slice(0, -1))}><Delete size={21} /></button>
     </div>
     <div className="keys">
-      {['1', '2', '3', '+', '4', '5', '6', '−', '7', '8', '9', '×', '0', '='].map(key =>
-        <button type="button" key={key} className={'+−×='.includes(key) ? 'operator' : ''}
+      {['1', '2', '3', '+', '4', '5', '6', '−', '7', '8', '9', '×', '÷', '0', '='].map(key =>
+        <button type="button" key={key} className={'+−×÷='.includes(key) ? 'operator' : ''}
           onClick={() => setDraft((draft + key).slice(0, 4000))}>{key}</button>)}
       <button className="button primary" disabled={!draft.trim()}>{ui.check}<Check size={18} /></button>
     </div>
@@ -222,7 +233,15 @@ function Practice({ family }) {
       }
     })
     voice.current = audio
-    return () => audio.destroy()
+    const stopWatching = watchVoiceMode(enabled => {
+      audio.setSarvam(enabled)
+      setReading(-1)
+      setSpeechError('')
+    })
+    return () => {
+      stopWatching()
+      audio.destroy()
+    }
   }, [language, ui])
 
   useEffect(() => () => request.current?.abort(), [])
@@ -272,7 +291,7 @@ function Practice({ family }) {
     setReading(index)
     const text = [row.correctionQuote || row.quote, row.equation]
       .map(part => spokenEquation(part, language)).join(language === 'en' ? '. ' : '। ')
-    voice.current.speak(text, 'tutor', () => all ? readStep(index + 1, true) : setReading(-1))
+    voice.current.speak(text, 'notebook', () => all ? readStep(index + 1, true) : setReading(-1))
   }
 
   function announce(next) {
@@ -321,7 +340,7 @@ function Practice({ family }) {
 
   function begin(selected, mode) {
     resetControls()
-    const { round, level } = recommendation(book)
+    const { round, level } = recommendation(book, selected.kind || 'mangoes')
     apply(startRun(selected, level, round), !mode)
     if (mode === 'mic') mic()
     else if (mode === 'pad') setInput('pad')
@@ -356,7 +375,7 @@ function Practice({ family }) {
       setGame(null)
     }
     stopAudio()
-    if (name === 'custom') setCustom({ ...story })
+    if (name === 'custom') setCustom(story.kind ? makeLesson('mangoes', 48, 3) : { ...story })
     setDialog(name)
   }
 
@@ -449,7 +468,7 @@ function Practice({ family }) {
     if (done || ready) return announce(run)
     if (command === 'hint') return hint()
     if (command === 'change') return showDialog('methods')
-    if (Object.hasOwn(methods, command) && (lesson.rate % 10 || !['round', 'split'].includes(command))) {
+    if (approaches(lesson).includes(command)) {
       resetControls()
       return apply(changeMethod(run, command))
     }
@@ -465,7 +484,7 @@ function Practice({ family }) {
     }, 5000)
     try {
       const next = await takeTurn(run, text, details, { language, signal: controller.signal })
-      if (request.current === controller) apply(inviteNotation(next))
+      if (request.current === controller) apply(inviteNotation(next, book.history.length))
     } catch (error) {
       if (request.current !== controller) return
       setFailed({ text, details, missingKey: error?.code === 'not_configured' })
@@ -674,7 +693,7 @@ function Practice({ family }) {
         {micError && <p className="error">{micError}</p>}
         <div className="fields">
           <label>{ui.item}<select value={custom.item} onChange={e => setCustom({ ...custom, item: e.target.value })}>
-            {Object.entries(ui.stories).map(([item, props]) => <option key={item} value={item}>{props.title}</option>)}
+            {Object.entries(ui.stories).filter(([, props]) => props.unit).map(([item, props]) => <option key={item} value={item}>{props.title}</option>)}
           </select></label>
           <label>{ui.price}<input type="number" min="11" max="99" value={custom.rate} onChange={e => setCustom({ ...custom, rate: e.target.value })} /></label>
           <label>{ui.quantity}<input type="number" min="2" max="9" value={custom.quantity} onChange={e => setCustom({ ...custom, quantity: e.target.value })} /></label>
@@ -685,7 +704,7 @@ function Practice({ family }) {
       </>}
       {dialog === 'methods' && <>
         <p className="muted">{ui.methodIntro}</p>
-        {Object.entries(ui.methods).filter(([id]) => id !== 'groups' && (lesson.rate % 10 || !['round', 'split'].includes(id))).map(([id, label]) =>
+        {Object.entries(ui.methods).filter(([id]) => approaches(lesson).includes(id)).map(([id, label]) =>
           <button className="method-choice" key={id} onClick={() => { resetControls(); apply(changeMethod(run, id)) }}>{label}<ArrowRight size={18} /></button>)}
       </>}
       {['erase', 'replace', 'restart'].includes(dialog) && <>

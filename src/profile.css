@@ -83,3 +83,8 @@
   .method-entry { gap: 6px; }
   .method-entry > button { max-width: 40%; padding-inline: 7px; }
 }
+
+.family-insights { margin: 16px 0; padding: 14px 16px; background: var(--paper, #fffcf5); border: 1px solid #e1dccf; border-radius: 14px; }
+.family-insights summary { cursor: pointer; font-weight: 700; }
+.family-insights p { margin: 6px 0; line-height: 1.45; }
+.family-insights > div { margin: 12px 0; padding-top: 10px; border-top: 1px dashed #ddd5c6; }

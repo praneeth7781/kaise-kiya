@@ -1,15 +1,16 @@
 import React, { useEffect, useRef } from 'react'
 import {
-  ArrowRight, Bus, Check, CheckCheck, ChevronRight, Headphones,
+  ArrowRight, Bus, Candy, Trophy, Check, CheckCheck, ChevronRight, Headphones,
   Lightbulb, NotebookPen, Store, Volume2, X
 } from 'lucide-react'
+import { formula, journeyText } from './journeys.js'
 import { product } from './lesson.js'
 import { identifyMethod } from './coaching.js'
 import { phases, activeLesson, visibleRows } from './practice.js'
 import { useCopy } from './copy.js'
 import { Chiku } from './Neighbourhood.jsx'
 
-const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus }
+const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus, sweets: Candy, cricket: Trophy }
 
 function Highlight({ text }) {
   return text.split(/(₹\d+(?: a kilo| किलो)?|\d+ [^ ]+)/).map((part, i) =>
@@ -44,11 +45,11 @@ export function ProblemCard({ lesson, phase, coach, method, children }) {
     </div>
     {practice ? <div className="abstract">
       <div>
-        <h1>{quantity} × {rate}</h1>
+        <h1 className={lesson.kind ? 'math-line' : undefined}>{formula(lesson)}</h1>
         <p>{phase === 'guided' ? ui.guided : ui.solo}</p>
       </div>
-      {phase === 'guided' && <Groups rate={rate} coach={coach} />}
-    </div> : <h1>
+      {phase === 'guided' && !lesson.kind && <Groups rate={rate} coach={coach} />}
+    </div> : lesson.kind ? <h1><Highlight text={journeyText(lesson, ui.language)} /></h1> : <h1>
       <Highlight text={ui.unitPrice(item, rate)} /> <br />
       <Highlight text={ui.cost(item, quantity)} />
     </h1>}
@@ -74,7 +75,7 @@ export function PracticeInfo({ run }) {
   const next = run?.guided
   const hints = [
     ui.firstHint,
-    next ? next.quantity + ' × ' + next.rate + ' · ' + ui.methods[run.phase === 'guided' && run.coach ? run.coach.method : run.method] : ui.secondHint,
+    next ? formula(next) + ' · ' + ui.methods[run.phase === 'guided' && run.coach ? run.coach.method : run.method] : ui.secondHint,
     ui.thirdHint
   ]
   return <aside className="practice-info">
@@ -85,7 +86,7 @@ export function PracticeInfo({ run }) {
     </details>
     <details>
       <summary><Lightbulb size={18} />{ui.commands}<ChevronRight size={16} /></summary>
-      <p>{ui.repeatHint} · {ui.changeNext} · {ui.teachDouble}</p>
+      <p>{ui.repeatHint} · {ui.changeNext} · {run?.story.kind ? ui.methods[identifyMethod([], run.story)] : ui.teachDouble}</p>
     </details>
   </aside>
 }
@@ -99,6 +100,7 @@ export function Working({ run, reading, read, disabled, mobile }) {
   const complete = session.ready
   if (run.notation?.pending) return <section className="method">
     <h3><NotebookPen size={18} />{ui.writeStep}</h3>
+    {run.notation.written?.map((line,i) => <p key={i} className="written-step">{line === 'shown' ? run.notation.tasks[i].expression + ' = ' + run.notation.tasks[i].value : line}</p>)}
     <q>{run.notation.quote}</q>
     <div className="working-line" aria-hidden><b><em>?</em>　<em>?</em>　<em>?</em></b></div>
   </section>
@@ -107,7 +109,7 @@ export function Working({ run, reading, read, disabled, mobile }) {
   return <section className="method">
     {run.phase === 'guided' && coach && !coach.index && coach.method === run.method &&
       <details className="previous-work" open>
-        <summary><span>{ui.previous}</span> <b>{run.story.quantity} × {run.story.rate} = {product(run.story)}</b></summary>
+        <summary><span>{ui.previous}</span> <b>{formula(run.story)} = {product(run.story)}</b></summary>
         <div className="proof">{run.attempts[0].equations.map((eq, index) => <b key={index}>{eq}</b>)}</div>
       </details>}
     {!!rows.length && <>
@@ -132,9 +134,10 @@ export function Working({ run, reading, read, disabled, mobile }) {
     {current && <div className="working-line"><span>{ui.step} {coach.index + 1} / {coach.plan.length}</span>
       <b>{current.expression} {current.expression.endsWith('→') ? '' : '='} <em>?</em></b></div>}
     {coach?.wrong != null && <p className="step-note needs-check">{ui.wrong(coach.wrong)}</p>}
+    {run.notation?.shown && <small>{ui.stepShown}</small>}
     {run.notation?.work && <div className="proof">{ui.yourLine} <b>{run.notation.work}</b></div>}
     {complete && <div className="connection"><span><CheckCheck size={18} />{ui.methods[method]}</span>
-      <b>{lesson.quantity} × {lesson.rate} = {product(lesson)}</b></div>}
+      <b>{formula(lesson)} = {product(lesson)}</b></div>}
     {session.history.length > 1 && <details className="history">
       <summary>{ui.conversation}</summary>
       {session.history.map((text, i) => <p key={i}><q>{text}</q></p>)}
@@ -144,16 +147,16 @@ export function Working({ run, reading, read, disabled, mobile }) {
 
 export function Results({ attempts }) {
   const ui = useCopy()
-  return <ol className="results">{attempts.map(({ lesson, method, equations, hints, retries, assisted, errors, notation }, i) =>
+  return <ol className="results">{attempts.map(({ lesson, method, equations, hints, retries, assisted, errors, notation, written }, i) =>
     <li key={i}><details>
       <summary>
         <span><strong>{ui.phaseTitles[i]}</strong><small>{ui.methods[method]}</small></span>
-        <span><b>{lesson.quantity} × {lesson.rate} = {product(lesson)}</b>
+        <span><b>{formula(lesson)} = {product(lesson)}</b>
           <small>{hints ? ui.hintCount(hints) : assisted || i === 1 ? ui.together : retries ? ui.retried : ui.independent}</small>
         </span><ChevronRight size={18} />
       </summary>
       <div className="proof">{equations.map((eq, j) => <b key={j}>{eq}</b>)}
-        {notation && <small>{notation === 'shown' ? ui.stepShown : ui.yourLine + ' ' + notation}</small>}
+        {written?.length ? written.map((line, j) => <small key={j}>{line === 'shown' ? ui.stepShown : ui.yourLine + ' ' + line}</small>) : notation && <small>{notation === 'shown' ? ui.stepShown : ui.yourLine + ' ' + notation}</small>}
         {errors?.map(({ expression, given, expected }, j) =>
           <small key={j}>{expression} {expression.endsWith('→') ? '' : '='} <s>{given}</s> → {expected}</small>)}
         <small>{ui.hints} · {hints} &nbsp; {ui.retries} · {retries}</small></div>

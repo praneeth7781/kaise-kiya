@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react'
 import { stories } from './lesson.js'
-import { methods } from './coaching.js'
+import { journeyLabels } from './journeys.js'
+import { allMethods as methods } from './coaching.js'
 import { phaseTitles } from './practice.js'
 
 const labels = {
   pageTitle: ['आज का अभ्यास', 'Today’s practice'],
-  description: ['हिंदी या Hinglish में बोलकर गणित का अपना तरीका समझाएँ।', 'Practise multiplication by explaining your method.'],
+  description: ['हिंदी या Hinglish में बोलकर गणित का अपना तरीका समझाएँ।', 'Practise maths by explaining your method.'],
   home: ['Kaise Kiya? होम', 'Kaise Kiya? home'],
   install: ['ऐप इंस्टॉल करें', 'Install app'],
   installShare: ['Safari में शेयर बटन दबाएँ।', 'In Safari, tap Share.'],
@@ -180,13 +181,19 @@ const labels = {
   clear: ['इस बच्चे का अभ्यास मिटाएँ', 'Clear this child’s practice'],
   phaseTitles: [phaseTitles, ['Explain your method', 'Solve it together', 'Try it on your own']],
   methods: [methods, {
+    ...journeyLabels('en'),
     round: 'Round up to the next ten', double: 'Double', split: 'Split tens and ones',
     add: 'Add repeatedly', groups: 'Make equal groups'
   }],
+  skills: [
+    { mangoes: 'गुणा', notebooks: 'बचे पैसे', tickets: 'जोड़ और घटाव', sweets: 'बराबर बाँटो', cricket: 'रनों का जोड़' },
+    { mangoes: 'Multiply', notebooks: 'Make change', tickets: 'Add & subtract', sweets: 'Share equally', cricket: 'Combine scores' }
+  ],
   stories: [stories, {
     mangoes: { title: 'Mango market', unit: 'kg' },
     notebooks: { title: 'Notebook shop', unit: 'notebook' },
-    tickets: { title: 'Bus ride', unit: 'ticket' }
+    tickets: { title: 'Bus ride', unit: 'ticket' },
+    sweets: { title: 'Sweet shop' }, cricket: { title: 'Cricket ground' }
   }],
   cost: [
     (item, count) => `${count} ${item === 'mangoes' ? 'किलो आम' : item === 'tickets' ? 'टिकटों' : 'कॉपियों'} के कितने रुपये होंगे?`,

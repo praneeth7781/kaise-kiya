@@ -1,7 +1,8 @@
 import { validRun, nextStory } from './practice.js'
 import { makeLesson, stories, validLesson } from './lesson.js'
 import { readNumbers } from './numbers.js'
-import { methods } from './coaching.js'
+import { journeyAt, paths } from './journeys.js'
+import { allMethods as methods } from './coaching.js'
 
 const storageKey = 'kaise-kiya.books.v1'
 export const learnerCount = 3
@@ -89,19 +90,98 @@ export function recordRun(data, run) {
   return { ...data, books }
 }
 
-export function recommendation(book) {
-  const last = book.history[0]
-  if (!last) return { story: makeLesson('mangoes', 48, 3), level: 0, round: 0 }
-  const solo = last.attempts[2]
-  const level = Math.max(0, Math.min(2, last.level + (solo.assisted || solo.hints || solo.retries ? -1 : 1)))
-  const round = last.round + 1
-  const recent = book.history.slice(0, 2).flatMap(entry => entry.attempts.map(a => a.lesson.rate))
-  const reviewExtras = last.attempts.some(({ errors, lesson }) => {
-    const extra = Math.ceil(lesson.rate / 10) * 10 - lesson.rate
-    return errors?.some(error => error.expression === lesson.quantity + ' × ' + extra && error.given === extra)
-  })
-  const method = reviewExtras ? 'round' : solo.method
-  return { story: nextStory(last.attempts[0].lesson, round, level, method, recent), level, round, method, reviewExtras }
+const area = entry => entry.attempts[0].lesson.kind || 'mangoes'
+const solo = entry => entry.attempts[2]
+const needsHelp = attempt => !!(attempt.assisted || attempt.hints || attempt.retries)
+
+function overcount(lesson, error) {
+  if (lesson.kind) return false
+  const extra = Math.ceil(lesson.rate / 10) * 10 - lesson.rate
+  return extra > 0 && error.expression === lesson.quantity + ' × ' + extra && error.given === extra
+}
+
+function errorTypes(entry) {
+  const types = entry.attempts.flatMap(attempt => (attempt.errors || []).map(error =>
+    overcount(attempt.lesson, error) ? 'round' : error.expression.match(/[×÷+−→]/g)?.join('')))
+  return new Set(types.filter(Boolean))
+}
+
+function recurring(rounds) {
+  const recent = rounds.slice(0, 4)
+  if (!recent.length) return
+  const [last, ...prior] = recent.map(errorTypes)
+  return [...last].find(type => prior.some(errors => errors.has(type)))
+}
+
+function independentMethods(rounds) {
+  const usage = {}
+  for (const entry of rounds) {
+    const attempt = solo(entry)
+    if (attempt.assisted || attempt.hints) continue
+    usage[attempt.method] = (usage[attempt.method] || 0) + 1
+  }
+  return usage
+}
+
+export function practiceStats(book) {
+  const result = []
+  for (const item of Object.keys(stories)) {
+    const rounds = book.history.filter(entry => area(entry) === item)
+    if (!rounds.length) continue
+    const independent = rounds.filter(entry => !solo(entry).assisted && !solo(entry).hints).length
+    const repeated = rounds.filter(entry => needsHelp(solo(entry))).length
+    const usage = independentMethods(rounds)
+    const errors = rounds.flatMap(entry => entry.attempts.flatMap(a => a.errors || []).reverse())
+    result.push({ item, rounds: rounds.length, independent, repeated, usage, pattern: recurring(rounds),
+      last: errors[0], cleanReturn: !needsHelp(solo(rounds[0])) && rounds.slice(1).some(entry => needsHelp(solo(entry))) })
+  }
+  return result
+}
+
+function reviewTarget(history) {
+  const recent = history.slice(0, 8)
+  for (const [i, entry] of recent.entries()) {
+    const key = area(entry)
+    if (recent.slice(0, i).some(other => area(other) === key)) continue
+    const same = recent.filter(other => area(other) === key)
+    if (recurring(same)) return key
+    if (needsHelp(solo(entry)) && (i >= 2 || same.filter(r => needsHelp(solo(r))).length >= 2)) return key
+  }
+}
+
+export function recommendation(book, selected) {
+  const history = book.history
+  const review = !selected && reviewTarget(history)
+  const item = selected || review || (history.length ? area(history[0]) : 'mangoes')
+  const previous = history.filter(entry => area(entry) === item)
+  const last = previous[0]
+  const round = last ? last.round + 1 : 0
+  const level = last ? Math.max(0, Math.min(2, last.level + (needsHelp(solo(last)) ? -1 : 1))) : 0
+  const attempts = previous.slice(0, 2).flatMap(entry => entry.attempts)
+  const reviewExtras = item === 'mangoes' && last?.attempts.some(a => a.errors?.some(e => overcount(a.lesson, e)))
+  const pattern = recurring(previous)
+  const primary = independentMethods(previous.slice(0, 8))
+  const frequent = Object.keys(primary).sort((a,b) => primary[b] - primary[a])[0]
+  const method = reviewExtras ? 'round' : last && (review ? solo(last).method :
+    primary[frequent] >= 2 ? frequent : solo(last).method)
+  const stats = { level, round, method, reviewExtras, pattern, uses: primary[method], review: !!review }
+  if (paths[item]) return { ...stats, story: journeyAt(item, round, level) }
+  const story = last ? nextStory(last.attempts[0].lesson, round, level, method, attempts.map(a => a.lesson.rate)) :
+    makeLesson('mangoes', 48, 3)
+  return { ...stats, story: makeLesson('mangoes', story.rate, story.quantity) }
+}
+
+export function suggestion(next, ui) {
+  if (next.reviewExtras) return ui.countExtras
+  if (!next.method) return ui.howToStart
+  const method = ui.methods[next.method]
+  if (next.pattern) return ui.language === 'en' ? 'You had to recheck ' + next.pattern + ' in more than one round. Try it again.' :
+    next.pattern + ' वाले कदम को कई बार जाँचना पड़ा। चलो फिर कोशिश करें।'
+  if (next.review) return ui.language === 'en' ? 'Let’s revisit a step that needed another try. ' + method + '.' :
+    'जहाँ फिर से कोशिश करनी पड़ी थी, वही दोहराएँ। ' + method + '।'
+  if (next.uses >= 2) return ui.language === 'en' ? 'You used this on your own ' + next.uses + ' times recently. ' + method + '.' :
+    'तुमने हाल में ' + next.uses + ' बार खुद ये तरीका अपनाया। ' + method + '।'
+  return ui.tryAgain(method)
 }
 
 export function spokenStory(text, currentItem, language) {

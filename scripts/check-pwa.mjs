@@ -45,7 +45,7 @@ try {
   await page.locator('.profile-back').click()
   await click('Change story')
   await click('Bus ride')
-  assert.match(await page.locator('.open-notebook h1').innerText(), /ticket/)
+  assert.match(await page.locator('.open-notebook h1').innerText(), /bus/i)
   await page.locator('.resume').click()
   assert.match(await page.locator('.working-line').innerText(), /39\s*\+\s*39/)
   console.log('Chrome installability, offline icons and practice resume passed on', url)

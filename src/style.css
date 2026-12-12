@@ -123,7 +123,14 @@ mark { color: inherit; font-weight: 750; background: linear-gradient(178deg, tra
 .keys button { min-height: 54px; }
 .keys button.operator { color: var(--accent); background: #dce7fa; }
 .keys button:not(.primary):hover { background: #cedffb; }
-.keys .primary { grid-column: span 2; }
+.keys .primary { padding-inline: 4px; gap: 3px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .keys .primary { font-size: .9rem; }
+  .keys .primary svg { display: none; }
+}
+.practice-why { color: var(--muted); font-size: .92rem; margin: 0 24px 8px calc(var(--margin) + 15px); }
+.problem .math-line { font-size: clamp(1.5rem, 6.8vw, 2.25rem); }
+.method .written-step { font-weight: 700; color: var(--success); }
 .input-methods button { flex: 1; padding-inline: 6px; font-size: .94rem; }
 .input-methods .mic { flex: 1.2; }
 .type-form { text-align: left; }

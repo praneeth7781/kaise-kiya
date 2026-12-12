@@ -1,13 +1,31 @@
+import { formula, journeyAt, journeyPlan } from './journeys.js'
 import { calculate } from '../server/calculator.js'
 import { spokenEquation, voiceCommand } from './coaching.js'
 import { checkLine, readLine } from './notation.js'
 import { extractLines } from './paper.js'
 import { readNumbers } from './numbers.js'
 
+function journeyGame(example, method, round) {
+  const lesson = journeyAt(example.lesson.kind, round + 1, 0, 1)
+  const plan = journeyPlan(lesson, method)
+  const { expression, value: result } = plan.pop()
+  const [left, op, right] = expression.split(' ')
+  const expressions = [left + op + right]
+  if (op === '+') expressions.push(right + op + left)
+  const correct = (round + 1) % 2
+  const lines = [0, 1].map(i => {
+    const proof = calculate(left + (i === correct ? op : op === '+' ? '−' : '+') + right)
+    return proof.expression + ' = ' + proof.result
+  })
+  return { method, example, goal: formula(lesson), result, expressions, correct, op, lines,
+    given: plan.map(s => s.expression + ' = ' + s.value), phase: 'explain', feedback: '' }
+}
+
 export function startTeaching(method, book) {
   const example = book.progress?.examples?.[method]
   if (!example) return null
   const { round, attempts } = book.history[0]
+  if (example.lesson.kind) return journeyGame(example, method, round)
   const recent = attempts.map(a => a.lesson.rate)
   const rates = method === 'round' ? [49, 38, 59, 28, 69] : [26, 34, 17, 43, 52]
   const n = rates.map((_, i) => rates[(round + i) % rates.length]).find(v => !recent.includes(v))
@@ -40,6 +58,12 @@ export function teachingPrompt(game, language) {
   const en = language === 'en'
   const options = en ? ['First', 'Second'] : ['पहला', 'दूसरा']
   const cue = {
+    bill: ['Take the whole bill out of the money you paid.', 'दिए हुए पैसों में से पूरा बिल घटाओ।'],
+    wallet: ['You still have to pay for the pen.', 'पेन के पैसे भी देने हैं।'],
+    stops: ['The last group got on the bus.', 'आखिर में लोग बस में चढ़े थे।'],
+    balance: ['More people got off than got on.', 'चढ़ने से ज़्यादा लोग उतरे थे।'],
+    share: ['Each friend gets both shares.', 'हर दोस्त को दोनों हिस्से मिलेंगे।'],
+    runs: ['The singles count too.', 'एक-एक करके बनाए रन भी गिनो।'],
     round: [`We counted ${right} extra in each of ${q} groups.`, `${q} बार, हर बार ${right} ज़्यादा गिने।`],
     double: [`${subtotal} covers two groups. We need two more groups.`, `${subtotal} में दो हिस्से हैं। दो और चाहिए।`],
     split: [`Each of the ${q} groups has ${right} ones left.`, `${q} हिस्सों में हर बार ${right} बचे हैं।`],
@@ -56,13 +80,14 @@ export function teachingPrompt(game, language) {
   if (feedback === 'choice') return en ? 'Look at both lines again. ' + clue + ' Which line fits and why?' :
     'दोनों लाइनें फिर से देखो। ' + clue + ' कौन सी सही है और क्यों?'
   if (feedback) {
-    const action = game.op === '×' ? (en ? 'times' : 'गुणा') : (en ? 'plus' : 'जोड़')
+    const action = game.op === '−' ? (en ? 'minus' : 'घटा') : game.op === '×' ? (en ? 'times' : 'गुणा') : (en ? 'plus' : 'जोड़')
     return clue + (en ? ` Explain why. Say a number, “${action}”, then the other number.` : ` मुझे समझाओ। एक नंबर, फिर “${action}”, फिर दूसरा नंबर बोलो।`)
   }
-  const known = spokenEquation(game.known + ' = ' + subtotal, language)
+  const known = (game.given || [game.known + ' = ' + subtotal]).map(line => spokenEquation(line, language)).join(en ? '. ' : '। ')
+  const goal = spokenEquation(game.goal || q + ' × ' + n, language)
   const [a,b] = lines.map(line => spokenEquation(line, language))
-  return en ? `For ${q} times ${n}, I started with ${known}. First, ${a}. Second, ${b}. Which one is right, and why?`
-    : `${q} गुणा ${n} में मैंने पहले ये किया। ${known}। पहला, ${a}। दूसरा, ${b}। कौन सा सही है और क्यों?`
+  return en ? `For ${goal}, I started with ${known}. First, ${a}. Second, ${b}. Which one is right, and why?`
+    : `${goal} में मैंने पहले ये किया। ${known}। पहला, ${a}। दूसरा, ${b}। कौन सा सही है और क्यों?`
 }
 
 export function teachTurn(game, text, details, language) {
@@ -88,7 +113,7 @@ export async function interpretTeaching(game, text, language, signal, extract = 
     const numbers = readNumbers(text, language).map(token => token.value)
     if (/double|डबल|दोगुन/iu.test(text)) numbers.push(2)
     const parsed = readLine(line, language)
-    if (!parsed.split('=')[0].split(/[+×]/).every(n => numbers.includes(Number(n)))) return fallback
+    if (!parsed.split('=')[0].split(/[+×−÷]/).every(n => numbers.includes(Number(n)))) return fallback
     const checked = checkLine(parsed, game.expressions)
     return checked.work ? { ...game, ...checked, feedback: '', phase: 'done' } : { ...game, feedback: checked.feedback }
   } catch {

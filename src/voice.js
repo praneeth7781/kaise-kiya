@@ -40,6 +40,41 @@ function recognitionDetails(segments, language) {
   return { uncertainNumbers, alternatives }
 }
 
+export function watchVoiceMode(onChange, browser = window) {
+  let enabled = false
+  let timer
+  let pending
+  async function refresh() {
+    clearTimeout(timer)
+    pending?.abort()
+    if (browser.document.hidden || !browser.navigator.onLine) return
+    const controller = new AbortController()
+    pending = controller
+    let next = false
+    try {
+      const response = await browser.fetch('/api/speech', {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
+      })
+      next = response.ok && (await response.json()).enabled === true
+    } catch {}
+    if (controller.signal.aborted) return
+    if (enabled !== next) {
+      enabled = next
+      onChange(next)
+    }
+    timer = setTimeout(refresh, 30000)
+  }
+  refresh()
+  browser.document.addEventListener('visibilitychange', refresh)
+  browser.addEventListener('online', refresh)
+  return () => {
+    clearTimeout(timer)
+    pending?.abort()
+    browser.document.removeEventListener('visibilitychange', refresh)
+    browser.removeEventListener('online', refresh)
+  }
+}
+
 export function createVoice(callbacks = {}, browser = window) {
   const language = callbacks.language === 'en' ? 'en' : 'hi'
   const en = language === 'en'
@@ -73,9 +108,14 @@ export function createVoice(callbacks = {}, browser = window) {
   let retrySegments = []
   let utterance = null
   let audio = null
+  let pending = null
+  let sarvam = false
+  const replays = new Map()
   let speechDeadline
 
   function cancelSpeech() {
+    pending?.controller.abort()
+    pending = null
     if (!utterance && !audio) return
     clearTimeout(speechDeadline)
     if (audio) {
@@ -195,18 +235,22 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  function speak(text, kind = 'fixed', onDone) {
-    if (!text) return
+  async function speak(text, kind = 'fixed', onDone) {
+    if (!text || pending?.text === text) return
     if (session) cancelListening()
     cancelSpeech()
     const paperText = !en && kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
-    const clip = en || kind === 'tutor' ? null : findPromptClip(paperText)
+    const clip = findPromptClip(paperText)
     const hearingFallback = !en && kind === 'hearing' && !clip && findPromptClip(text, true)
 
-    function playBundled(name, onFailure) {
+    function bundled(name) {
+      return (import.meta.env?.BASE_URL || '/') + 'audio/' + name + '.mp3'
+    }
+
+    function play(src, onFailure) {
       let player
       try {
-        player = new browser.Audio((import.meta.env?.BASE_URL || '/') + 'audio/' + name + '.mp3')
+        player = new browser.Audio(src)
       } catch { return onFailure() }
       audio = player
       player.onplaying = () => { if (audio === player) callbacks.onSpeaking?.(true) }
@@ -265,9 +309,44 @@ export function createVoice(callbacks = {}, browser = window) {
       try { synthesis.speak(next) } catch { next.onerror() }
     }
 
-    if (clip) return playBundled(clip, () => speakText())
-    if (hearingFallback) return speakText(() => playBundled(hearingFallback, () => callbacks.onSpeechError?.(noAudio)))
-    speakText()
+    if (sarvam && clip) return play(bundled(clip), () => speakText())
+    if (!sarvam || kind === 'hearing' || kind === 'notebook') {
+      const fallback = clip || hearingFallback
+      if (!fallback) return speakText()
+      return speakText(() => play(bundled(fallback), () => callbacks.onSpeechError?.(noAudio)))
+    }
+    if (replays.has(text)) return play(replays.get(text), () => speakText())
+    if (!browser.fetch || browser.navigator?.onLine === false) return speakText()
+
+    const controller = new AbortController()
+    pending = { controller, text }
+    const timeout = setTimeout(() => controller.abort(), 6000)
+    let src
+    try {
+      const response = await browser.fetch('/api/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, language }),
+        signal: controller.signal
+      })
+      if (!response.ok) throw new Error('Speech unavailable')
+      const blob = await response.blob()
+      if (pending?.controller !== controller) return
+      src = URL.createObjectURL(blob)
+    } catch {
+      if (pending?.controller !== controller) return
+      return speakText()
+    } finally {
+      clearTimeout(timeout)
+      if (pending?.controller === controller) pending = null
+    }
+    if (replays.size >= 12) {
+      const oldest = replays.keys().next().value
+      URL.revokeObjectURL(replays.get(oldest))
+      replays.delete(oldest)
+    }
+    replays.set(text, src)
+    play(src, () => speakText())
   }
 
   function onHidden() {
@@ -279,9 +358,16 @@ export function createVoice(callbacks = {}, browser = window) {
 
   return {
     supported, start, stop, speak, cancelSpeech, cancelListening,
+    setSarvam(enabled) {
+      if (sarvam === enabled) return
+      cancelSpeech()
+      sarvam = enabled
+    },
     destroy() {
       cancelListening()
       cancelSpeech()
+      for (const src of replays.values()) URL.revokeObjectURL(src)
+      replays.clear()
       browser.document?.removeEventListener('visibilitychange', onHidden)
     },
   }

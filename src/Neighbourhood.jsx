@@ -1,7 +1,6 @@
 import React from 'react'
 import { Check, Volume2 } from 'lucide-react'
 import { useCopy } from './copy.js'
-import { makeLesson, stories } from './lesson.js'
 import { recommendation } from './workbook.js'
 
 export function Chiku({ mood = 'hello' }) {
@@ -109,7 +108,44 @@ function Bus() {
   </>
 }
 
-const locations = { mangoes: Mangoes, notebooks: Stationery, tickets: Bus }
+function Sweets() {
+  return <>
+    <path d="M35 76 57 23h93l19 53" fill="#ffbf64" />
+    <path d="M45 74 62 31h82l14 43" fill="#ffebbd" stroke="#c15533" />
+    <path d="m29 88 20-27h103l20 27v33l-15 10H43l-14-10Z" fill="#e86559" />
+    <path d="m29 88 22-23h98l23 23-14 12H43Z" fill="#902d53" />
+    {[[62,65],[99,65],[136,65],[53,82],[84,82],[116,82],[148,82],[81,50],[116,50]].map(([x,y]) =>
+      <g key={x} transform={`translate(${x} ${y})`}>
+        <circle r="16" fill="#ffb21e"/><path d="M-11-4Q-7-13 2-11" fill="none" stroke="#fff7bc" strokeWidth="4"/>
+        <path d="m5-5 3 3M-3 6l3 1" stroke="#b24b11" /></g>)}
+    <path d="M29 88 47 99h108l17-11v33l-15 10H43l-14-10Z" fill="#ed6657"/>
+    <path d="M45 113h110" stroke="#ffe49a" strokeWidth="5"/>
+    <path d="M90 99h21v32H90Z" fill="#ffdf88" />
+    <path d="M100 104l11 10-11 11-11-11Z" fill="#fffcdb" />
+  </>
+}
+
+function Cricket() {
+  return <>
+    <ellipse cx="100" cy="116" rx="86" ry="19" fill="#93d789"/>
+    <path d="M51 116h93l-25-38H84Z" fill="#f9cf88"/>
+    {[90,102,114].map(x => <rect key={x} x={x} y="40" width="6" height="54" rx="3" fill="#ffeab8"/>)}
+    <path d="M89 40h31" strokeWidth="5"/>
+    <g transform="rotate(26 62 91)">
+      <rect x="51" y="14" width="12" height="48" rx="4" fill="#2b89c4"/>
+      <path d="M52 26h10m-10 6h10m-10 6h10" stroke="#bdefff"/>
+      <rect x="41" y="50" width="32" height="79" rx="6" fill="#f4bc6b"/>
+      <path d="M47 53v70h18V53" fill="#ffe5a0" stroke="none"/>
+      <path d="M42 59h30v22l-15 9-15-9Z" fill="#3264b4"/>
+      <path d="m49 72 8 6 8-6" fill="none" stroke="white"/>
+    </g>
+    <circle cx="142" cy="103" r="21" fill="#e94944"/>
+    <path d="M128 89q22 5 28 29m-31-26q21 4 28 29" stroke="#fff1bd" strokeDasharray="3 4" fill="none"/>
+    <path d="m151 49 9-9m-5 20 16-4m-31-11 2-13" stroke="#e79618" strokeWidth="4"/>
+  </>
+}
+
+const locations = { mangoes: Mangoes, notebooks: Stationery, tickets: Bus, sweets: Sweets, cricket: Cricket }
 
 export function StoryArt({ item, visited = false, illustration = false }) {
   if (illustration && item === 'mangoes') return <img src="/mango-crate.webp" alt="" width="900" height="600" />
@@ -128,17 +164,16 @@ export function Neighbourhood({ story, choose, book }) {
   const ui = useCopy()
   const visitId = React.useId()
   const en = ui.language === 'en'
-  const next = recommendation(book)
   return <div className="neighbourhood">
     <Skyline />
     {Object.keys(locations).map(item => {
       const count = book.progress?.places?.[item] || 0
-      const choice = stories[item]
-      const select = () => choose(item === next.story.item ? next.story : makeLesson(item, choice.rate, choice.quantity))
+      const select = () => choose(recommendation(book, item).story)
       return <button key={item} onClick={select} aria-pressed={story.item === item} aria-label={ui.stories[item].title}
         aria-describedby={count > 0 ? visitId + item : undefined}>
         <StoryArt item={item} visited={count > 0} />
         <span>{ui.stories[item].title}
+          <small className="skill">{ui.skills[item]}</small>
           {count > 0 && <small id={visitId + item}>{en ? count === 1 ? '1 round' : count + ' rounds' : count + ' बार अभ्यास'}</small>}
         </span>
       </button>
@@ -174,8 +209,8 @@ export function Teaching({ game, prompt, listening, busy, speaking, replay, fini
     <div className="chiku-work">
       <Chiku mood={mood} />
       <div>
-        <strong>{q} × {n} = {done ? q*n : '?'}</strong>
-        <span>{known} = {subtotal}</span>
+        <strong>{game.goal || q + ' × ' + n} = {done ? game.result ?? q*n : '?'}</strong>
+        {(game.given || [known + ' = ' + subtotal]).map((line,i) => <span key={i}>{line}</span>)}
         {work && <span>{work}</span>}
       </div>
     </div>

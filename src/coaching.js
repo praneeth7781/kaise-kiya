@@ -1,3 +1,4 @@
+import { paths, journeyPlan, journeyAt, journeyMethod, journeyLabels, formula } from './journeys.js'
 import { hindiNumber as say, readNumbers } from './numbers.js'
 import { makeLesson, product } from './lesson.js'
 
@@ -9,7 +10,16 @@ export const methods = {
   groups: 'बराबर हिस्सों से'
 }
 
-export function identifyMethod(steps, { rate, quantity }) {
+export const allMethods = { ...methods, ...journeyLabels('hi') }
+
+export function approaches(lesson) {
+  if (lesson.kind) return paths[lesson.kind].methods
+  return Object.keys(methods).filter(id => id !== 'groups' && (lesson.rate % 10 || !['round','split'].includes(id)))
+}
+
+export function identifyMethod(steps, lesson) {
+  if (lesson.kind) return journeyMethod(lesson, steps)
+  const { rate, quantity } = lesson
   const rows = steps.filter(step => step.status === 'verified')
   const maths = rows.map(step => step.equation.split('=')[0].replace(/[()\s]/g, ''))
   const productOf = (a, b) => maths.some(expression => expression.split(/[+−]/)
@@ -27,6 +37,10 @@ export function identifyMethod(steps, { rate, quantity }) {
 }
 
 export function nextQuestions(story, method, level, round) {
+  if (story.kind) return {
+    guided: journeyAt(story.kind, round, level, 1),
+    solo: journeyAt(story.kind, round, level, 2)
+  }
   const classic = story.item === 'mangoes' && story.rate === 48 && story.quantity === 3 && !round
   const seed = story.rate + round * 7 + level * 5
   const nearTen = method === 'round'
@@ -48,6 +62,7 @@ function step(expression, value, prompt, hint) {
 // Every prompt has a numeric checkpoint. The next operation stays hidden until that checkpoint is met.
 export function planFor(lesson, method, language = 'hi') {
   const en = language === 'en'
+  if (lesson.kind) return journeyPlan(lesson, method, language)
   const { rate: n, quantity: q } = lesson
   const total = product(lesson)
   const times = say(q) + ' बार '
@@ -118,6 +133,12 @@ export function coachPrompt(lesson, coach, previous, language) {
   if (mode === 'hint' || coach.wrong != null) return current.hint + ' ' + current.prompt
   if (mode === 'number') return (en ? 'Just give the answer for this step. ' : 'बस इस कदम का जवाब बोलो। ') + current.prompt
   if (mode !== 'intro' || !previous) return current.prompt
+  if (lesson.kind) {
+    const title = journeyLabels(language)[method]
+    const maths = spokenEquation(formula(lesson), language)
+    return en ? maths + '. Use your method again. ' + title + '. ' + current.prompt :
+      maths + '। पहले वाला तरीका आज़माओ। ' + title + '। ' + current.prompt
+  }
   const old = previous.lesson.rate
   const rounded = previous.equations.flatMap(eq => eq.split('=')[0].match(/\d+/g) || []).map(Number)
     .find(value => value > old && value % 10 === 0 && value - old < 10)
@@ -147,8 +168,8 @@ export function coachReply(coach, text, language) {
     const operands = readNumbers(current.expression).map(n => n.value)
     const parts = numbers.slice(0, -1)
     if (parts.length > operands.length || parts.some(n => !operands.includes(n.value))) return null
-    if (/[=+*×÷−]/u.test(text)) {
-      const lhs = text.split('=')[0].replace(/\s/g, '').replaceAll('*', '×').replaceAll('-', '−')
+    if (/[=+*×÷−/\-]/u.test(text)) {
+      const lhs = text.split('=')[0].replace(/\s/g, '').replaceAll('*', '×').replaceAll('-', '−').replaceAll('/', '÷')
       if (!text.includes('=') || lhs !== current.expression.replace(/\s/g, '')) return null
     }
   }
@@ -161,6 +182,9 @@ export function coachReply(coach, text, language) {
 
 export function voiceCommand(text) {
   const phrase = text.toLowerCase().replace(/[?।.!]/gu, '').trim()
+  for (const [id, label] of Object.entries(journeyLabels('en'))) {
+    if (phrase === label.toLowerCase() || phrase === allMethods[id]) return id
+  }
   if (/^(teach me |use )?(doubling|double)$/.test(phrase)) return 'double'
   if (/^(teach me |use )?repeated addition$/.test(phrase)) return 'add'
   if (/^(teach me |use )?(splitting|split tens and ones)$/.test(phrase)) return 'split'
@@ -178,6 +202,7 @@ export function voiceCommand(text) {
 }
 
 export function spokenEquation(equation, language = 'hi') {
+  equation = equation.replace(/−\s*\((\d+) \+ (\d+)\)/g, language === 'en' ? 'minus the sum of $1 and $2' : 'में से $1 और $2 का जोड़ घटाओ')
   if (language === 'en') return equation.replaceAll('×', ' times ').replaceAll('÷', ' divided by ')
     .replaceAll('−', ' minus ').replaceAll('+', ' plus ').replaceAll('=', ' equals ')
     .replaceAll('→', ' rounded up to ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()

@@ -5,5 +5,7 @@ services:
       - "5184:5184"
     environment:
       - OPENAI_API_KEY
+      - SARVAM_API_KEY
+      - SARVAM_ENABLED
       - OPENAI_MODEL
       - FAMILY_DATABASE_URL

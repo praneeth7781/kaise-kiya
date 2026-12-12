@@ -109,7 +109,7 @@ function checkCompletion(result, steps, checks, ids, lesson) {
         same(last.expectedResult, target.result) &&
         steps.every((s) => s.status === 'verified' || s.status === 'retracted') &&
         (!result.answer || same(result.answer.value, target.result)),
-      'A completed method needs a calculator-verified total for this purchase and no unresolved error.'
+      'A completed method needs a calculator-verified total for this problem and no unresolved error.'
     )
     if (lesson.item === 'practice') {
       requireTurn(same(result.answer?.value, product(lesson)) || same(last.statedResult, product(lesson)),

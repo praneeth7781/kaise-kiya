@@ -23,3 +23,21 @@ export async function readJson(request, maxBytes) {
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
+
+export function checkJsonPost(request, response, fail, allow = 'POST') {
+  if (request.method !== 'POST') {
+    response.setHeader('Allow', allow)
+    return fail(405, 'method_not_allowed')
+  }
+  const origin = request.headers.origin
+  if (origin) {
+    try {
+      if (new URL(origin).host !== request.headers.host) return fail(403, 'foreign_origin')
+    } catch {
+      return fail(403, 'foreign_origin')
+    }
+  }
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    return fail(415, 'expected_json')
+  return true
+}

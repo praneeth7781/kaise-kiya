@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { stat } from 'node:fs/promises'
-import { createVoice } from '../src/voice.js'
+import { createVoice, watchVoiceMode } from '../src/voice.js'
 import { promptClips } from '../src/promptClips.js'
 
 function harness(overrides = {}, language) {
@@ -160,6 +160,7 @@ function makePlayers() {
 test('fixed lesson and hearing prompts use their bundled clips', async () => {
   const {Audio, players} = makePlayers()
   const {voice, spoken, speechErrors} = harness({Audio})
+  voice.setSarvam(true)
   for (const [prompt, file, kind] of [
     ['आम अड़तालीस रुपये किलो हैं। तीन किलो आम के कितने रुपये होंगे?', 'mango-question'],
     ['कैसे किया?', 'how'],
@@ -224,6 +225,7 @@ test('a missing, failed or stalled Hindi voice falls back once for a quoted hear
 test('a failed fixed recording falls back to a Hindi device voice once', () => {
   const {Audio, players} = makePlayers()
   const {voice, spoken, speechErrors} = harness({Audio})
+  voice.setSarvam(true)
   const prompt = 'छियानवे में अड़तालीस जोड़ें तो कितना होगा?'
   voice.speak(prompt)
   const player = players[0]
@@ -263,20 +265,17 @@ test('replay tries the same complete tutor reply after failure and ignores stale
   voice.destroy()
 })
 
-test('a generated reply matching a fixed recording uses Hindi synthesis for playback and replay', () => {
+test('exact tutor matches reuse the same bundled Sarvam clip on replay', () => {
   const {Audio, players} = makePlayers()
-  const {voice, spoken, speechErrors} = harness({Audio})
+  const {voice, spoken} = harness({Audio})
+  voice.setSarvam(true)
   const text = '96 में 48 जोड़ने पर कितना होता है?'
-  voice.speak(text, 'fixed')
-  assert.equal(players[0].src, '/audio/retry-add-numbers.mp3')
   voice.speak(text, 'tutor')
+  voice.speak(text, 'fixed')
   assert.equal(players[0].paused, true)
   players[0].onerror()
-  spoken[0].onend()
-  voice.speak(text, 'tutor')
-  assert.deepEqual(spoken.map(reply => reply.text), [text, text])
-  assert.equal(players.length, 1)
-  assert.deepEqual(speechErrors, [])
+  assert.deepEqual(players.map(p => p.src), Array(2).fill('/audio/retry-add-numbers.mp3'))
+  assert.deepEqual(spoken, [])
   voice.destroy()
 })
 
@@ -322,4 +321,147 @@ test('English selects English recognition, playback and errors even with Hindi v
   missing.voice.speak('What is double 39?')
   assert.match(missing.speechErrors[0], /No English voice/)
   missing.voice.destroy()
+})
+
+test('dynamic replies use Sarvam once, including replay, in the selected language', async () => {
+  for (const language of ['hi', 'en']) {
+    const {Audio, players} = makePlayers()
+    const calls = []
+    const fetch = async (url, options) => {
+      calls.push([url, options.method, JSON.parse(options.body)])
+      return new Response('mp3', {headers: {'Content-Type': 'audio/mpeg'}})
+    }
+    const {voice, spoken, playback} = harness({Audio, fetch}, language)
+    voice.setSarvam(true)
+    const text = language === 'hi' ? 'अच्छा, फिर क्या किया?' : 'How did you get there?'
+    const first = voice.speak(text, 'tutor')
+    await voice.speak(text, 'fixed')
+    await first
+    assert.equal(playback.at(-1), true)
+    players[0].onended()
+    assert.equal(playback.at(-1), false)
+    await voice.speak(text)
+    assert.deepEqual(calls, [['/api/speech', 'POST', {text, language}]])
+    assert.match(players[0].src, /^blob:/)
+    assert.equal(players[1].src, players[0].src)
+    assert.deepEqual(spoken, [])
+    voice.destroy()
+    assert.equal(players[1].paused, true)
+  }
+})
+
+test('mic, mute and destroy cancel pending speech without playing stale audio or device fallback', async () => {
+  for (const action of ['start', 'cancelSpeech', 'destroy']) {
+    const {Audio, players} = makePlayers()
+    const result = Promise.withResolvers()
+    let signal
+    const fetch = (_, options) => { signal = options.signal; return result.promise }
+    const {voice, spoken} = harness({Audio, fetch})
+    voice.setSarvam(true)
+    const turn = voice.speak('ये कैसे निकाला?', 'tutor')
+    voice[action]()
+    assert.equal(signal.aborted, true)
+    result.resolve(new Response('mp3'))
+    await turn
+    assert.deepEqual(players, [])
+    assert.deepEqual(spoken, [])
+    voice.destroy()
+  }
+})
+
+test('device fallback works on failure and skips cloud speech offline and for quoted words', async () => {
+  let calls = 0
+  const navigator = {onLine: true}
+  const fetch = async () => { calls++; return new Response(null, {status: 503}) }
+  const {voice, spoken} = harness({fetch, navigator})
+  voice.setSarvam(true)
+  const lines = ['ये कैसे निकाला?', quotedNumber, 'मैंने डबल किया', 'आगे क्या किया?']
+  await voice.speak(lines[0], 'tutor')
+  await voice.speak(lines[1], 'hearing')
+  await voice.speak(lines[2], 'notebook')
+  navigator.onLine = false
+  await voice.speak(lines[3], 'tutor')
+  assert.equal(calls, 1)
+  assert.deepEqual(spoken.map(s => s.text), lines)
+  voice.destroy()
+})
+
+test('visible tabs pick up server voice changes, stop polling when hidden and default to browser on failure', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  const browser = new EventTarget()
+  browser.document = new EventTarget()
+  browser.navigator = {onLine: true}
+  let enabled = true
+  let checks = 0
+  browser.fetch = async () => {
+    checks++
+    if (enabled === null) throw new Error('Offline')
+    return Response.json({enabled})
+  }
+  const modes = []
+  const stop = watchVoiceMode(value => modes.push(value), browser)
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  await settle()
+  t.mock.timers.tick(30000)
+  await settle()
+  assert.deepEqual(modes, [true])
+  assert.equal(checks, 2)
+  browser.document.hidden = true
+  browser.document.dispatchEvent(new Event('visibilitychange'))
+  t.mock.timers.tick(60000)
+  assert.equal(checks, 2)
+  enabled = null
+  browser.document.hidden = false
+  browser.document.dispatchEvent(new Event('visibilitychange'))
+  await settle()
+  assert.deepEqual(modes, [true, false])
+  stop()
+  browser.dispatchEvent(new Event('online'))
+  t.mock.timers.tick(60000)
+  assert.equal(checks, 3)
+})
+
+test('browser mode is the default and bypasses Sarvam, including cached replies', async () => {
+  const {Audio, players} = makePlayers()
+  let calls = 0
+  const fetch = async () => { calls++; return new Response('mp3') }
+  const {voice, spoken} = harness({Audio, fetch})
+  const text = 'फिर क्या सोचा?'
+  await voice.speak('कैसे किया?')
+  await voice.speak(text, 'tutor')
+  assert.equal(calls, 0)
+  assert.deepEqual(players, [])
+  voice.setSarvam(true)
+  await voice.speak(text, 'tutor')
+  voice.setSarvam(false)
+  assert.equal(players[0].paused, true)
+  await voice.speak(text)
+  assert.deepEqual(spoken.map(line => line.text), ['कैसे किया?', text, text])
+  voice.setSarvam(true)
+  await voice.speak(text)
+  assert.equal(players[1].src, players[0].src)
+  assert.equal(calls, 1)
+  voice.destroy()
+})
+
+test('changing providers aborts a pending reply and leaves the microphone alone', async () => {
+  const result = Promise.withResolvers()
+  const {Audio, players} = makePlayers()
+  let signal
+  const {voice, spoken, mics} = harness({Audio, fetch: (_, options) => {
+    signal = options.signal
+    return result.promise
+  }})
+  voice.setSarvam(true)
+  const turn = voice.speak('पहले क्या सोचा?', 'tutor')
+  voice.setSarvam(false)
+  assert.equal(signal.aborted, true)
+  result.resolve(new Response('mp3'))
+  await turn
+  assert.deepEqual(players, [])
+  assert.deepEqual(spoken, [])
+  voice.start()
+  voice.setSarvam(true)
+  assert.ok(!mics[0].aborted)
+  voice.destroy()
 })

@@ -1,4 +1,7 @@
 import { calculate } from '../server/calculator.js'
+import { formula, paths, journeyPlan } from './journeys.js'
+import { spokenEquation } from './coaching.js'
+import { readLine } from './notation.js'
 import { product } from './lesson.js'
 import { readNumbers, hindiNumber as say } from './numbers.js'
 
@@ -95,13 +98,59 @@ function spokenRows(text, numbers, n, q) {
   return null
 }
 
+function journeyTurn(lesson, text, session, language, bare) {
+  const clean = s => s.replace(/\s/g, '')
+  const lines = text.split(/\s*(?:[;,।\n]|\bthen\b|फिर)\s*/i).filter(Boolean)
+  const parts = lines.map(line => readLine(line, language).split('='))
+  const previous = session.steps
+  const prior = previous.at(-1)
+  if (previous.length && !session.journeyMethod) return null
+  const repair = prior?.status === 'error'
+  if (repair && bare !== null) parts.splice(0, parts.length, [clean(prior.equation.split('=')[0]), String(bare)])
+  if (!parts.length || parts.some(p => p.length !== 2 || !/^\d+$/.test(p[1]))) return null
+  const direct = clean(formula(lesson))
+  const complete = (steps, method, final) => {
+    const last = steps.at(-1)
+    const ready = final && last.status === 'verified'
+    const checked = { ...session, history: [...session.history, text], lastUtterance: text, ready, steps,
+      localChecks: true, showHint: false, awaitingMethod: false, journeyMethod: method,
+      answer: final ? { quote: text, value: last.statedResult } : null }
+    return { ...checked, prompt: localFeedback(lesson, checked, 'hi') }
+  }
+  if (!previous.length && parts.length === 1 && parts[0][0] === direct && lesson.kind !== 'sweets' && lesson.item !== 'practice') {
+    return complete([checkedRow('expression', text, direct, Number(parts[0][1]))], null, true)
+  }
+  for (const method of paths[lesson.kind].methods) {
+    const plan = journeyPlan(lesson, method)
+    const resume = session.journeyMethod === method && clean(plan[0].expression) !== parts[0][0]
+    const steps = resume ? previous.slice(0, previous.length - Number(repair)) : []
+    if (steps.length + parts.length > plan.length ||
+        !parts.every(([expr],i) => clean(plan[steps.length + i].expression) === expr)) continue
+    for (const [i,[expr,value]] of parts.entries()) {
+      const row = checkedRow('line' + steps.length, lines[i], expr, Number(value))
+      if (repair && prior.id === row.id) {
+        row.quote = prior.quote
+        row.correctionQuote = text
+      }
+      steps.push(row)
+      if (row.status === 'error') break
+    }
+    return complete(steps, method, steps.length === plan.length)
+  }
+  return null
+}
+
 export function localTurn(lesson, text, session, language) {
   if (session.hearing) return null
   const numbers = readNumbers(text, language)
   const bare = shortNumber(text, numbers)
+  if (lesson.kind) {
+    const journey = journeyTurn(lesson, text, session, language, bare)
+    if (journey) return journey
+  }
   const prior = session.steps.at(-1)
   if (bare !== null && prior?.status === 'error' && session.localChecks &&
-      prior.expectedResult === product(lesson) && session.steps.slice(0, -1).every(row => row.status === 'verified')) {
+      !session.journeyMethod && prior.expectedResult === product(lesson) && session.steps.slice(0, -1).every(row => row.status === 'verified')) {
     const row = checkedRow(prior.id, prior.quote, prior.equation.split('=')[0], bare)
     const ready = row.status === 'verified'
     const corrected = {
@@ -115,17 +164,23 @@ export function localTurn(lesson, text, session, language) {
   const next = { ...session, history: [...session.history, text], lastUtterance: text, awaitingMethod: true }
   if (bare !== null) return { ...next, answer: { quote: text, value: bare }, prompt: 'ये कैसे निकाला?', promptEn: 'How did you work that out?' }
   const { rate: n, quantity: q } = lesson
+  const line = readLine(text, language)
+  const [lhs, result] = line.split('=')
+  const direct = lesson.kind ? (lesson.kind === 'sweets' || lesson.item === 'practice') && lhs === formula(lesson).replace(/ /g, '') :
+    lhs === n + '×' + q || lhs === q + '×' + n
+  if (direct && line.split('=').length <= 2 && (result == null || /^\d+$/.test(result))) {
+    const answer = result == null ? session.answer : { quote: text, value: Number(result) }
+    return { ...next, answer, prompt: 'ये कैसे निकाला? अपना तरीका बताओ।', promptEn: 'How did you work that out? Tell me your steps.' }
+  }
+  if (lesson.kind) return null
   const steps = expressionRows(text, n, q) || spokenRows(text, numbers, n, q)
   if (!steps) return null
   const last = steps.at(-1)
   const value = last.statedResult
   if (last.expectedResult !== product(lesson)) return null
   if (session.answer && (session.answer.value !== product(lesson) || (value !== null && value !== session.answer.value))) return null
-  if (lesson.item === 'practice') {
-    if (steps.length === 1 && /^\d+ × \d+ =/u.test(last.equation)) {
-      return { ...next, answer: value === null ? null : { quote: text, value }, prompt: 'इस गुणा को तुमने मन में कैसे किया?', promptEn: 'How did you multiply those numbers in your head?' }
-    }
-    if (value === null && !session.answer) return null
+  if (value === null && !session.answer && (lesson.item === 'practice' || steps.length === 1)) {
+    return { ...next, prompt: 'इस हिसाब से कुल कितने हुए?', promptEn: 'What total did you get using that calculation?' }
   }
   const ready = steps.every(row => row.status === 'verified')
   const checked = { ...next, ready, steps, localChecks: true, awaitingMethod: false,
@@ -138,9 +193,12 @@ export function localFeedback(lesson, { ready, steps }, language) {
   const last = steps.at(-1)
   const n = lesson.rate
   if (!ready) {
+    if (last.status === 'verified') return en ? 'That step works. What did you do next?' : 'यहाँ तक सही है। फिर क्या किया?'
     if (last.id === 'more') return en ? `Add ${n} to ${2 * n}. What do you get?` :
       say(2 * n) + ' में ' + say(n) + ' और जोड़ो। कितने हुए?'
-    return en ? 'Check your last step again. What do you get?' : 'आखिरी कदम फिर से जाँचो। कितना हुआ?'
+    const expression = last.equation.split('=')[0].trim()
+    const words = spokenEquation(expression, language)
+    return en ? 'Check that step. What is ' + words + '?' : 'इस कदम को फिर से देखो। ' + words + ' कितना होगा?'
   }
   if (last.correctionQuote) return en ? 'Yes, that’s right now.' : 'हाँ, अब हिसाब सही है।'
   if (last.id === 'correct') {

@@ -1,4 +1,5 @@
-import { makeLesson } from '../src/lesson.js'
+import { readNumbers } from '../src/numbers.js'
+import { makeLesson, product } from '../src/lesson.js'
 import { startRun, takeTurn } from '../src/practice.js'
 
 const cases = [
@@ -24,11 +25,25 @@ const cases = [
   ['practice', 23, 6, '6*20+6*3=136']
 ]
 
+const retryCues = [
+  [96, 48], [2, 3, /तीसर|बाकी|बचा/], [6, /कुल|बार/], [48], [7, 4, /चौके/],
+  [19, 5], [35, 4], [111, /डबल|दोगुना/], [65, 3], [6, 20, 3, 23]
+]
+
+function matches(session, lesson, index) {
+  const verified = session.steps.filter(row => row.status === 'verified')
+  if (index < 10) return session.ready && verified.at(-1)?.expectedResult === product(lesson) &&
+    verified.length === session.steps.length && (!session.answer || session.answer.value === product(lesson))
+  const heard = readNumbers(session.prompt).map(token => token.value)
+  return !session.ready && session.steps.length > 0 && /[?？]$/.test(session.prompt) &&
+    !heard.includes(product(lesson)) && retryCues[index - 10].some(cue =>
+      typeof cue === 'number' ? heard.includes(cue) : cue.test(session.prompt))
+}
+
 const endpoint = 'http://127.0.0.1:' + (process.env.PORT || 5184) + '/api/interpret'
 
 async function scenario([item, rate, quantity, transcript], index) {
   const lesson = makeLesson(item, rate, quantity)
-  const expected = index < 10
   let source = 'local'
   async function tutor(transcript, context) {
     source = 'server'
@@ -41,7 +56,7 @@ async function scenario([item, rate, quantity, transcript], index) {
   }
   try {
     const { session } = await takeTurn(startRun(lesson), transcript, {}, { tutor })
-    const ok = session.ready === expected
+    const ok = matches(session, lesson, index)
     console.log(index + 1, ok ? 'PASS' : 'FAIL', source, session.ready ? 'advanced' : 'follow-up', session.prompt)
     return ok
   } catch (err) {
@@ -55,5 +70,5 @@ for (let i = 0; i < cases.length; i += 2) {
   const batch = await Promise.all(cases.slice(i, i + 2).map((row, j) => scenario(row, i + j)))
   passed += batch.filter(Boolean).length
 }
-console.log(passed + '/' + cases.length + ' simulated transcripts matched the expected decision.')
+console.log(passed + '/' + cases.length + ' simulated transcripts passed the decision and maths or follow-up checks.')
 if (passed !== cases.length) process.exitCode = 1

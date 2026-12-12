@@ -1,4 +1,5 @@
-import { coachingStart, coachReply, methods, nextQuestions } from './coaching.js'
+import { coachingStart, coachReply, allMethods as methods, approaches, nextQuestions } from './coaching.js'
+import { makeJourney } from './journeys.js'
 import { makeLesson, stories } from './lesson.js'
 import { activeLesson, phases, startRun } from './practice.js'
 import { avatars, learnerCount, learnerName } from './workbook.js'
@@ -12,8 +13,9 @@ function count(value = 0, max = 1000000) {
   return value
 }
 
-function lesson({ item, rate, quantity }) {
-  const result = makeLesson(item, rate, quantity)
+function lesson({ item, rate, quantity, kind, values }) {
+  const result = kind ? makeJourney(kind, values, item === 'practice') : makeLesson(item, rate, quantity)
+  check(result?.item === item)
   check(result)
   return result
 }
@@ -46,6 +48,10 @@ function stats({ hints, retries, switches, errors = [] }) {
 
 function attempt(input, index) {
   const step = example(input)
+  if (input.written) {
+    check(Array.isArray(input.written) && input.written.length <= 32)
+    step.written = input.written.map(line => line === 'shown' ? line : maths(line))
+  }
   check((step.lesson.item === 'practice') === (index > 0))
   return { ...step, ...stats(input), assisted: !!input.assisted, method: method(input.method),
     notation: input.notation === 'shown' ? 'shown' : input.notation ? maths(input.notation) : null }
@@ -110,6 +116,7 @@ function restoreRun(saved) {
   const current = activeLesson(run)
   run.session.prompt = current.question
   if (coach) {
+    check(approaches(current).includes(coach.method) || (!current.kind && coach.method === 'groups'))
     run.coach = coachingStart(current, coach.method, run.phase === 'guided' ? attempts[0] : null)
     for (const step of run.coach.plan.slice(0, coach.index)) run.coach = coachReply(run.coach, String(step.value))
     run.session.ready = run.coach.index === run.coach.plan.length
