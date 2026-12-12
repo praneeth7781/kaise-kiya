@@ -87,6 +87,21 @@ test('alternate readings of a spoken total recheck the entire number only when v
   }
 })
 
+test('a pause inside a number keeps the whole number together for spoken correction', () => {
+  const { voice, mics, submissions } = harness({}, 'en')
+  voice.start()
+  mics[0].onresult({results: [
+    [match('I added 48 and got 100 and')],
+    [match('38', 0.88), match('30', 0.84)]
+  ]})
+  voice.stop()
+  mics[0].onend()
+  const { text, uncertainNumbers } = submissions[0]
+  assert.equal(uncertainNumbers.length, 1)
+  const { start, end } = uncertainNumbers[0]
+  assert.equal(text.slice(0,start) + '138' + text.slice(end), 'I added 48 and got 138')
+})
+
 test('a confident stated arithmetic error is delivered intact', () => {
   const { voice, mics, submissions } = harness()
   voice.start()

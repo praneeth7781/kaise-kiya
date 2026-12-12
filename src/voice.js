@@ -8,6 +8,7 @@ function words(segments) {
 function recognitionDetails(segments, language) {
   const alternatives = []
   const uncertainNumbers = []
+  const turnNumbers = segments.length > 1 ? readNumbers(words(segments), language) : []
   let offset = 0
   for (const [index, [top, ...others]] of segments.entries()) {
     const numbers = readNumbers(top.transcript, language)
@@ -33,7 +34,13 @@ function recognitionDetails(segments, language) {
     }
     for (const [i, options] of contenders) {
       const n = numbers[i]
-      uncertainNumbers.push({ word: n.raw, start: offset + n.start, end: offset + n.end, alternatives: [...options] })
+      const start = offset + n.start
+      const end = offset + n.end
+      const whole = turnNumbers.find(t => t.start <= start && t.end >= end && (t.start < start || t.end > end))
+      if (whole) {
+        if (uncertainNumbers.at(-1)?.start !== whole.start)
+          uncertainNumbers.push({ word: whole.raw, start: whole.start, end: whole.end, alternatives: [] })
+      } else uncertainNumbers.push({ word: n.raw, start, end, alternatives: [...options] })
     }
     offset += top.transcript.length + 1
   }
