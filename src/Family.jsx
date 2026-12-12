@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ChevronRight, Cloud, CloudOff, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { useCopy } from './copy.js'
+import { minPasswordLength, maxPasswordLength, validPassword } from './password.js'
 import './family.css'
 
 export const familyTitle = language => language === 'en' ? 'Family sync' : 'परिवार की कॉपियाँ'
@@ -28,13 +29,13 @@ function Password({ name, label, creating, en }) {
   return <div>
     <label htmlFor={name}>{label}</label>
     <div className="password-row">
-      <input id={name} name={name} required type={visible ? 'text' : 'password'} maxLength={256}
+      <input id={name} name={name} required type={visible ? 'text' : 'password'} maxLength={maxPasswordLength}
         autoComplete={creating ? 'new-password' : 'current-password'} spellCheck={false} autoCapitalize="none" />
       <button type="button" aria-pressed={visible} aria-label={en ? 'Show password' : 'पासवर्ड दिखाएँ'} onClick={() => show(!visible)}>
         {visible ? <EyeOff size={19} /> : <Eye size={19} />}
       </button>
     </div>
-    {creating && <small>{en ? 'Use 15 or more characters. Try a few unrelated words.' : 'कम से कम 15 अक्षर रखें। कुछ अलग-अलग शब्द जोड़ सकते हैं।'}</small>}
+    {creating && <small>{en ? `Use ${minPasswordLength} or more characters. Try a few unrelated words.` : `कम से कम ${minPasswordLength} अक्षर रखें। कुछ अलग-अलग शब्द जोड़ सकते हैं।`}</small>}
   </div>
 }
 
@@ -81,8 +82,8 @@ export function FamilyPanel({ family, back }) {
       return setError(en ? 'Use 3–30 English letters, numbers or underscores.' : '3–30 अंग्रेज़ी अक्षर, अंक या अंडरस्कोर रखें।')
     }
     const chosen = create ? fields.password : fields.newPassword
-    if (chosen != null && ([...chosen].length < 15 || !chosen.trim())) {
-      return setError(en ? 'Choose a password with at least 15 characters.' : 'पासवर्ड में कम से कम 15 अक्षर रखें।')
+    if (chosen != null && !validPassword(chosen)) {
+      return setError(en ? `Choose a password with at least ${minPasswordLength} characters.` : `पासवर्ड में कम से कम ${minPasswordLength} अक्षर रखें।`)
     }
     setError('')
     try {

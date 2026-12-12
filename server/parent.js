@@ -6,10 +6,6 @@ export const digest = value => createHash('sha256').update(value).digest('hex')
 const salt = () => randomBytes(16).toString('hex')
 const options = { N: 32768, r: 8, p: 3, maxmem: 48 * 1024 * 1024 }
 
-export function validPassword(text) {
-  return typeof text === 'string' && text.length <= 256 && [...text].length >= 15 && !!text.trim()
-}
-
 async function hash(password, nonce = salt()) {
   const bytes = await derive(password.normalize('NFC'), nonce, 32, options)
   return nonce + ':' + bytes.toString('hex')

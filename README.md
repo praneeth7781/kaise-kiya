@@ -21,7 +21,7 @@ For photos, choose an image cropped to the arithmetic with no names or faces. Th
 
 Guest practice needs no account. On the home screen, select **Parent sign in** or **माता-पिता साइन इन करें**. You can also open **My notebook → Family sync**.
 
-- Creating an account copies all three guest notebooks into a new family. Choose a parent nickname and a password of at least 15 characters. Save the password somewhere private. You can change it while signed in with your current password. There is no email or phone recovery.
+- Creating an account copies all three guest notebooks into a new family. Choose a parent nickname and a password of at least 8 characters. Save the password somewhere private. You can change it while signed in with your current password. There is no email or phone recovery.
 - Signing in to an existing family loads that family separately. Sign out on a shared device to clear its family cache and return to guest notebooks. Device sessions last 30 days. Changing the password revokes other device sessions.
 - The server stores settings, up to 24 summaries per learner, equations, mistakes, hints, strategies, Chiku progress and one checkpoint per learner. It excludes recordings, photos, transcripts and model replies. On another device you can continue guided steps. Repeat an unfinished free-form explanation there.
 - Local practice continues offline. The app checks for changes on launch, after reconnecting and on **Sync now**. A conflicting save prompts a choice between the two versions of the three notebooks. Clearing a family notebook syncs the deletion. Deleting the account requires the password and removes all cloud notebooks. Local copies on other devices and independent guest notebooks must be cleared on those devices.

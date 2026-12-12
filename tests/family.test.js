@@ -7,6 +7,7 @@ import { cloudBooks, restoreBooks } from '../src/familyData.js'
 import { loadBooks, recordRun, recordTeaching, recommendation } from '../src/workbook.js'
 import { startRun, takeTurn, nextStage, validRun } from '../src/practice.js'
 import { makeLesson } from '../src/lesson.js'
+import { validPassword } from '../src/password.js'
 
 async function guided() {
   const mango = startRun(makeLesson('mangoes', 48, 3))
@@ -72,6 +73,14 @@ function service(url) {
   }
 }
 
+test('parent passwords allow eight characters and retain the existing upper bound', () => {
+  assert.equal(validPassword('a'.repeat(7)), false)
+  assert.equal(validPassword('a'.repeat(8)), true)
+  assert.equal(validPassword(' '.repeat(8)), false)
+  assert.equal(validPassword('a'.repeat(256)), true)
+  assert.equal(validPassword('a'.repeat(257)), false)
+})
+
 test('guest deployments do not require a database', async () => {
   const request = service()
   assert.equal((await request()).data.configured,false)
@@ -90,7 +99,7 @@ test('PostgreSQL family isolation, restore, concurrent saves, revocation and del
     const request = service(process.env.FAMILY_TEST_DATABASE_URL)
     const username = 'test_' + randomBytes(8).toString('hex')
     const password = randomBytes(16).toString('hex')
-    const newPassword = randomBytes(16).toString('hex')
+    const newPassword = randomBytes(6).toString('base64url')
     const data = cloudBooks(recordRun(loadBooks(),await guided()))
     const first = await request({action:'create', username, password, data})
     assert.equal(first.status,200)

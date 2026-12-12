@@ -30,7 +30,7 @@ async function phone() {
   return page
 }
 const username = 'demo_' + randomBytes(9).toString('hex')
-const password = randomBytes(18).toString('hex')
+let password = randomBytes(6).toString('base64url')
 async function fill(page) {
   await page.locator('[name=username]').fill(username)
   await page.locator('[name=password]').fill(password)
@@ -57,6 +57,10 @@ try {
   await click(first,'Create family account')
   await screenshot(first,'signup')
   await fill(first)
+  await first.locator('[name=password]').fill(password.slice(0, 7))
+  await click(first,'Create family account')
+  assert.match(await first.getByRole('alert').innerText(), /at least 8 characters/)
+  await first.locator('[name=password]').fill(password)
   await click(first,'Create family account')
   await sync(first,1)
   id = (await get(first,cache)).id
@@ -97,6 +101,13 @@ try {
   assert.deepEqual(await get(second,guest),before)
   await notebooks(first)
   await family(first)
+  await click(first,'Change password')
+  const replacement = randomBytes(6).toString('base64url')
+  await first.locator('[name=password]').fill(password)
+  await first.locator('[name=newPassword]').fill(replacement)
+  await click(first,'Change password')
+  await first.getByText('Password changed. Other devices are signed out.').waitFor()
+  password = replacement
   await click(first,'Delete family account')
   await first.locator('[name=password]').fill(password)
   await click(first,'Permanently delete')

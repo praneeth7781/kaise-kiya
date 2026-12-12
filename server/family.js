@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { cloudBooks } from '../src/familyData.js'
+import { validPassword } from '../src/password.js'
 import { connect } from './database.js'
 import { readJson, reply } from './http.js'
-import { digest, parent, validPassword } from './parent.js'
+import { digest, parent } from './parent.js'
 
 const maxBytes = 512 * 1024
 const lifetime = 30 * 86400
