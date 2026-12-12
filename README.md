@@ -4,7 +4,7 @@
 
 Kaise Kiya? turns a child's spoken mental maths into classroom multiplication. Use **English** or **हिन्दी** in the top bar to switch languages at any step. Hindi is the default. The language setting applies to all three profiles. Switching keeps the current exercise and the learner’s own words intact.
 
-Start with mangoes, notebooks or bus tickets. Use **My question** or **अपना सवाल** to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
+On a phone, tap the speaker to hear the question, **Tap to explain** to start speaking, or the keyboard to write an answer. **Change story** opens mangoes, notebooks and bus tickets. Choose **My question** or **अपना सवाल** there to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
 
 1. Explain the purchase in English, Hindi or Hinglish. For a recognised step such as doubling 48, the app invites the child to say the calculation before it shows the notation. Both “48 times two” and “48 plus 48” work. Choose **Show me the step** to see it instead. Tap any checked equation to hear it.
 2. Try a new multiplication with the same strategy. For ₹48 × 3, rounding leads to four groups of 40 minus the extra ones. Doubling leads to two pairs of 39. Both solve `4 × 39`.
@@ -13,15 +13,21 @@ Start with mangoes, notebooks or bus tickets. Use **My question** or **अपन
 
 The neighbourhood keeps all three places open. The next question uses the last method, requests for assistance, recent prices and recorded errors. For example, a learner who applied a per-item adjustment just once gets another opportunity to count the total extra. Exercise numbers are generated locally. Progress describes observed practice and makes no estimate of mastery.
 
-Open **Who’s learning?** or **कौन सीख रहा है?** in the top bar. Choose **Edit names** or **नाम बदलें** to enter a first name or nickname for each child. Leave any field blank to use its numbered label. Tap a child’s name to switch profiles. Renaming keeps the same avatar and practice history.
+## Learner profiles
 
-Guest profiles stay in this browser. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript. Each profile tracks visit counts, independent strategies and the methods taught to Chiku. **Clear this child’s practice** removes that child’s progress and keeps their name.
+On mobile, **My notebook** opens two views. **Methods** lets learners replay their equations or teach Chiku. **Past lessons** shows completed rounds. Tap the learner’s initial or avatar in the top bar for settings and **Switch learner**.
+
+On desktop, open **My progress** or the learner’s name. On either screen, choose **Edit names** under **Who’s learning?** to set nicknames, or tap the pencil on the large avatar to pick a new one.
+
+The dashboard shows completed rounds by place, methods used independently and methods taught to Chiku. Expand a method to see and hear the learner’s own equations. Open a past round to see the three stages, hints, retries and corrections. **Continue** resumes a saved lesson. Otherwise **Start** opens the recommended question.
+
+Guest profiles stay in this browser. Each keeps one in-progress lesson, including its transcript, and up to 24 completed summaries with equations. Completing a lesson drops its transcript. Round totals and methods survive beyond the last 24 summaries. **Clear this child’s practice** removes that child’s progress and keeps their name and avatar.
 
 For photos, choose an image cropped to the arithmetic with no names or faces. The browser resizes it and re-encodes it as JPEG. Only **Read photo** sends the image to the configured OpenAI model with `store: false`. Review the editable transcription before confirming. The app checks arithmetic locally and keeps photos and transcribed lines out of saved notebooks. A model with image input is required for this optional feature. Unclear photos can be skipped.
 
 ## Parent sign-in and family sync
 
-Guest practice needs no account. On the home screen, select **Parent sign in** or **माता-पिता साइन इन करें**. You can also open **Who’s learning? → Family sync**.
+Guest practice needs no account. On mobile, tap the learner’s initial or avatar, then **Family sync**. On desktop, select **Parent sign in** or **माता-पिता साइन इन करें**.
 
 - Creating an account copies all three guest profiles into a new family. Choose a parent nickname and a password of at least 8 characters. Save the password somewhere private. You can change it while signed in with your current password. There is no email or phone recovery.
 - Signing in to an existing family loads that family separately. Sign out on a shared device to clear its family cache and return to guest profiles. Device sessions last 30 days. Changing the password revokes other device sessions.
@@ -38,7 +44,7 @@ To exercise database tests, point `FAMILY_TEST_DATABASE_URL` at an isolated data
 
 ## Install on a phone
 
-Open [Kaise Kiya](https://kaise-kiya.vercel.app/) online. In Chrome on Android, tap **Install app** on the practice home screen when offered. On iPhone, open the site in Safari, tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if shown and tap **Add**.
+Open [Kaise Kiya](https://kaise-kiya.vercel.app/) online. In Chrome on Android, tap the learner’s initial or avatar, then **Install app** when offered. On iPhone, open the site in Safari, tap **Share**, then **Add to Home Screen**. Enable **Open as Web App** if shown and tap **Add**.
 
 Launch from the Chiku icon once while online. Guided maths and saved practice work offline on that device. Sol explanations and photo transcription require a connection. Speech recognition depends on the browser.
 

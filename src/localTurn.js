@@ -47,21 +47,24 @@ function spokenRows(text, numbers, n, q) {
   const double = /डबल|दुगु?न|दोगुना|double/iu
   const subtract = /घटा|घटाय|कम किए|minus|subtract/iu
   const splitAt = index => numbers[index].start
+  function afterDouble(fallback) {
+    const end = numbers[1].end
+    const connector = text.slice(end, splitAt(2)).search(/फिर|\b(?:phir|then|(?:and\s+)?(?:i\s+)?add(?:ed)?)\b/iu)
+    return connector < 0 ? fallback : end + connector
+  }
   if (q === 4 && values.length === 3 && first === n && second === n * 2 &&
       double.test(text.slice(0, splitAt(1))) && double.test(text.slice(splitAt(1), splitAt(2))) &&
       !add.test(text) && !subtract.test(text)) {
-    const cut = numbers[1].end
+    const cut = afterDouble(numbers[1].end)
     return [
-      checkedRow('double', text.slice(0, cut), n + ' × 2', second),
+      checkedRow('double', text.slice(0, cut).trim(), n + ' × 2', second),
       checkedRow('twice', text.slice(cut).trim(), second + ' × 2', third)
     ]
   }
   if (q === 3 && (values.length === 3 || values.length === 4) &&
       first === n && second === n * 2 && third === n &&
       double.test(text.slice(0, splitAt(1))) && add.test(text.slice(numbers[1].end)) && !subtract.test(text)) {
-    const before = text.slice(0, splitAt(2))
-    const boundary = Math.max(before.lastIndexOf('फिर'), before.lastIndexOf('phir'), before.lastIndexOf('then'))
-    const cut = boundary < 0 ? before.length : boundary
+    const cut = afterDouble(splitAt(2))
     return [
       checkedRow('double', text.slice(0, cut).trim(), n + ' × 2', second),
       checkedRow('more', text.slice(cut), second + ' + ' + n, fourth ?? null)

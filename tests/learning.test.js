@@ -6,12 +6,26 @@ import { inviteNotation, notationTurn } from '../src/notation.js'
 import { checkPaper, correctPaper } from '../src/paper.js'
 import { currentPrompt, nextStage, startRun, takeTurn, validRun } from '../src/practice.js'
 import { startTeaching, teachTurn, interpretTeaching } from '../src/teaching.js'
-import { loadBooks, recordRun, recordTeaching, recommendation } from '../src/workbook.js'
+import { learnerProgress, loadBooks, recordRun, recordTeaching, recommendation } from '../src/workbook.js'
 import { calculate } from '../server/calculator.js'
 
 const mango = makeLesson('mangoes', 48, 3)
 const row = equation => ({ status: 'verified', equation })
 const local = (run, text, details) => takeTurn(run, text, details, { tutor: () => assert.fail('unexpected network') })
+
+test('each notebook quote stays with its operation after doubling', async () => {
+  for (const [first, second] of [
+    ['I doubled 48 and got 96.', 'Then I added 48 and got 144.'],
+    ['I doubled 48 to get 96', 'and added 48 to get 144'],
+    ['48 ka double 96 hua', 'Phir 48 jode toh 144 hue'],
+    ['48 का डबल हुआ 96', 'फिर 48 जोड़े तो 144 हुए']
+  ]) {
+    const run = await local(startRun(mango), first + ' ' + second)
+    assert.deepEqual(run.session.steps.map(step => [step.quote, step.equation]), [
+      [first, '48 × 2 = 96'], [second, '96 + 48 = 144']
+    ])
+  }
+})
 
 function finish(method, assisted = false, round = 0) {
   const attempts = [mango, makeLesson('practice',39,4), makeLesson('practice',29,6)].map((lesson,i) =>
@@ -71,7 +85,26 @@ test('recommendations use methods and recorded unit adjustments while keeping no
   assert.equal(data.books[0].history.length,24)
   assert.equal(data.books[0].progress.places.mangoes,27)
   assert.ok(data.books[0].progress.taught.round)
+  assert.deepEqual(learnerProgress(data.books[0]), {
+    rounds: 27, discovered: ['round','double'], taught: ['round'], independent: 24
+  })
   assert.equal(data.books[1].progress,undefined)
+})
+
+test('profile counts only completed rounds, independent methods and actual teach-backs per learner', () => {
+  const empty = { rounds: 0, discovered: [], taught: [], independent: 0 }
+  let data = recordRun(loadBooks(), startRun(mango))
+  assert.deepEqual(learnerProgress(data.books[0]), empty)
+  data = recordTeaching(recordRun(data, finish('double', true)), 'double')
+  assert.deepEqual(learnerProgress(data.books[0]), { ...empty, rounds: 1 })
+  const round = finish('round')
+  round.attempts[2].retries = 1
+  data = recordRun(data, round)
+  data = recordTeaching(recordTeaching(data, 'round'), 'round')
+  assert.deepEqual(learnerProgress(data.books[0]), {
+    rounds: 2, discovered: ['round'], taught: ['round'], independent: 1
+  })
+  assert.deepEqual(learnerProgress(data.books[1]), empty)
 })
 
 test('Chiku offers two internally correct calculations and only one fits the target', () => {

@@ -15,6 +15,35 @@ const labels = {
   soundOn: ['आवाज़ चालू करें', 'Turn sound on'],
   soundOff: ['आवाज़ बंद करें', 'Turn sound off'],
   books: ['कौन सीख रहा है?', 'Who’s learning?'],
+  myProgress: ['मेरी प्रगति', 'My progress'],
+  myNotebook: ['मेरी कॉपी', 'My notebook'],
+  profile: ['प्रोफ़ाइल', 'Profile'],
+  switchLearner: ['बच्चा बदलो', 'Switch learner'],
+  changeStory: ['कहानी बदलो', 'Change story'],
+  explainAloud: ['दबाकर बताओ', 'Tap to explain'],
+  keypad: ['कीपैड', 'Keypad'],
+  methodsTab: ['तरीके', 'Methods'],
+  pastTab: ['पिछले सवाल', 'Past lessons'],
+  wordsOnPaper: ['तुम्हारा तरीका, कागज़ पर', 'Your way on paper'],
+  methodsHint: ['अपना तरीका चुनो और देखो तुमने कैसे किया था।', 'Pick a method to see how you used it.'],
+  chooseAvatar: ['अपनी तस्वीर चुनो', 'Choose your avatar'],
+  avatars: [
+    { sun: 'सूरज', star: 'तारा', leaf: 'पत्ता', cat: 'बिल्ली', rocket: 'रॉकेट', fish: 'मछली' },
+    { sun: 'Sun', star: 'Star', leaf: 'Leaf', cat: 'Cat', rocket: 'Rocket', fish: 'Fish' }
+  ],
+  rounds: ['अभ्यास पूरे किए', 'Rounds finished'],
+  discovered: ['तरीके खोजे', 'Methods found'],
+  taught: ['चीकू को सिखाए', 'Taught to Chiku'],
+  taughtMethod: ['चीकू को सिखाया', 'Taught to Chiku'],
+  teachAgain: ['फिर से सिखाओ', 'Teach again'],
+  upNext: ['अगला अभ्यास', 'Up next'],
+  continuePractice: ['आगे बढ़ो', 'Continue'],
+  myMethods: ['मेरे तरीके', 'My methods'],
+  methodsEmpty: ['खुद से हिसाब करके अपना तरीका बताओ। अभ्यास पूरा होने पर तुम वही तरीका चीकू को सिखा सकते हो।',
+    'Explain a sum in your own way without help. After the round, you can teach that method to Chiku.'],
+  recentRounds: ['पिछले 24 अभ्यास', 'Last 24 rounds'],
+  allRounds: [n => `सभी ${n} अभ्यास देखो`, n => `Show all ${n} rounds`],
+  showFewer: ['कम दिखाओ', 'Show fewer'],
   child: [n => `बच्चा ${n}`, n => `Child ${n}`],
   editNames: ['नाम बदलें', 'Edit names'],
   nameHint: ['बच्चे का नाम या घर का नाम लिखें। बाकी जगह खाली छोड़ सकते हैं।', 'Enter a first name or nickname for each child. You can leave the rest blank.'],
@@ -143,7 +172,6 @@ const labels = {
   another: ['एक और अभ्यास', 'Practise again'],
   goHome: ['घर वापस जाओ', 'Back home'],
   close: ['बंद करें', 'Close'],
-  profileIntro: ['हर बच्चे का अभ्यास अलग सेव होता है।', 'Each child’s progress is saved separately.'],
   guestNames: ['नाम इसी ब्राउज़र में सेव होंगे।', 'Names are saved in this browser.'],
   familyNames: ['नाम परिवार के सभी डिवाइस पर सिंक होंगे।', 'Names sync across your family’s devices.'],
   autoStop: ['बोलने के बाद माइक अपने आप रोकें', 'Stop the mic automatically when I finish speaking'],
@@ -156,22 +184,24 @@ const labels = {
     add: 'Add repeatedly', groups: 'Make equal groups'
   }],
   stories: [stories, {
-    mangoes: { title: 'Mango stall', unit: 'kg' },
+    mangoes: { title: 'Mango market', unit: 'kg' },
     notebooks: { title: 'Notebook shop', unit: 'notebook' },
     tickets: { title: 'Bus ride', unit: 'ticket' }
   }],
   cost: [
     (item, count) => `${count} ${item === 'mangoes' ? 'किलो आम' : item === 'tickets' ? 'टिकटों' : 'कॉपियों'} के कितने रुपये होंगे?`,
-    (item, count) => `How much do ${count} ${item === 'mangoes' ? 'kg of mangoes' : item} cost?`
+    (item, count) => `How much do ${count} ${item === 'mangoes' ? 'kilos' : item} cost?`
   ],
   hear: [eq => eq + ' सुनो', eq => 'Listen to ' + eq],
   wrong: [n => `तुमने कहा ${n}। एक बार फिर देखो।`, n => `You said ${n}. Check it again.`],
   hintCount: [n => n + ' बार मदद ली', n => n === 1 ? '1 hint' : n + ' hints'],
   record: [
-    (n, total) => `${total} में से ${n} बार आखिरी सवाल बिना हिंट के हल किया।`,
     (n, total) => total === 1
-      ? (n ? 'You solved the last question without hints.' : 'You used a hint on the last question.')
-      : `You solved the last question without hints in ${n} of ${total} rounds.`
+      ? (n ? 'तुमने आखिरी सवाल खुद हल किया।' : 'हमने आखिरी सवाल साथ में हल किया।')
+      : `${total} में से ${n} बार तुमने आखिरी सवाल खुद हल किया।`,
+    (n, total) => total === 1
+      ? (n ? 'You solved the final question on your own.' : 'You worked through the final question with help.')
+      : `You solved the final question on your own in ${n} of ${total} rounds.`
   ]
 }
 

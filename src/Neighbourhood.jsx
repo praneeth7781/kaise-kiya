@@ -111,28 +111,35 @@ function Bus() {
 
 const locations = { mangoes: Mangoes, notebooks: Stationery, tickets: Bus }
 
+export function StoryArt({ item, visited = false, illustration = false }) {
+  if (illustration && item === 'mangoes') return <img src="/mango-crate.webp" alt="" width="900" height="600" />
+  const Scene = locations[item]
+  return <svg className="place" viewBox="0 0 200 160" aria-hidden stroke="#253451" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+    <ellipse cx="100" cy="131" rx="74" ry="7" fill="#ac8145" stroke="none" opacity=".27"/>
+    <Scene />
+    {visited && <g transform="translate(166 28)">
+      <circle r="15" fill="#158258" stroke="white" strokeWidth="3"/>
+      <path d="M-7 0l5 5 9-10" fill="none" stroke="white" strokeWidth="4"/>
+    </g>}
+  </svg>
+}
+
 export function Neighbourhood({ story, choose, book }) {
   const ui = useCopy()
+  const visitId = React.useId()
   const en = ui.language === 'en'
   const next = recommendation(book)
   return <div className="neighbourhood">
     <Skyline />
-    {Object.entries(locations).map(([item, Scene]) => {
+    {Object.keys(locations).map(item => {
       const count = book.progress?.places?.[item] || 0
       const choice = stories[item]
       const select = () => choose(item === next.story.item ? next.story : makeLesson(item, choice.rate, choice.quantity))
       return <button key={item} onClick={select} aria-pressed={story.item === item} aria-label={ui.stories[item].title}
-        aria-describedby={count > 0 ? 'visits-' + item : undefined}>
-        <svg className="place" viewBox="0 0 200 160" aria-hidden stroke="#253451" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <ellipse cx="100" cy="131" rx="74" ry="7" fill="#ac8145" stroke="none" opacity=".27"/>
-          <Scene />
-          {count > 0 && <g transform="translate(166 28)">
-            <circle r="15" fill="#158258" stroke="white" strokeWidth="3"/>
-            <path d="M-7 0l5 5 9-10" fill="none" stroke="white" strokeWidth="4"/>
-          </g>}
-        </svg>
+        aria-describedby={count > 0 ? visitId + item : undefined}>
+        <StoryArt item={item} visited={count > 0} />
         <span>{ui.stories[item].title}
-          {count > 0 && <small id={'visits-' + item}>{en ? count === 1 ? '1 round' : count + ' rounds' : count + ' बार अभ्यास'}</small>}
+          {count > 0 && <small id={visitId + item}>{en ? count === 1 ? '1 round' : count + ' rounds' : count + ' बार अभ्यास'}</small>}
         </span>
       </button>
     })}

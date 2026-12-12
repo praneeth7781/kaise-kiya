@@ -1,25 +1,19 @@
-import { FamilyLink } from './Family.jsx'
 import React, { useEffect, useRef } from 'react'
 import {
-  ArrowRight, Bus, Check, CheckCheck, ChevronRight, Headphones, Leaf,
-  Lightbulb, NotebookPen, Pencil, Star, Store, Sun, Trash2, Volume2, X
+  ArrowRight, Bus, Check, CheckCheck, ChevronRight, Headphones,
+  Lightbulb, NotebookPen, Store, Volume2, X
 } from 'lucide-react'
 import { product } from './lesson.js'
 import { identifyMethod } from './coaching.js'
 import { phases, activeLesson, visibleRows } from './practice.js'
 import { useCopy } from './copy.js'
-import { learnerName, maxNameLength } from './workbook.js'
 import { Chiku } from './Neighbourhood.jsx'
-
-export function Avatar({ index }) {
-  const Icon = [Sun, Star, Leaf][index]
-  return <span className={'avatar avatar-' + index}><Icon size={21} aria-hidden /></span>
-}
 
 const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus }
 
 function Highlight({ text }) {
-  return text.split(/(₹?\d+)/).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)
+  return text.split(/(₹\d+(?: a kilo| किलो)?|\d+ [^ ]+)/).map((part, i) =>
+    i % 2 ? <mark key={i}>{part}</mark> : part)
 }
 
 function Groups({ rate, coach }) {
@@ -39,7 +33,7 @@ function Groups({ rate, coach }) {
 
 export function ProblemCard({ lesson, phase, coach, method, children }) {
   const ui = useCopy()
-  const { rate, quantity, item } = lesson
+  const { rate, quantity = lesson.kilograms, item } = lesson
   const practice = item === 'practice'
   const Icon = practice ? NotebookPen : storyIcons[item]
   const label = practice ? (phase === 'guided' ? ui.methods[method] : ui.chooseMethod) : ui.stories[item].title
@@ -96,7 +90,7 @@ export function PracticeInfo({ run }) {
   </aside>
 }
 
-export function Working({ run, reading, read, disabled }) {
+export function Working({ run, reading, read, disabled, mobile }) {
   const ui = useCopy()
   const rows = visibleRows(run)
   const { session, coach } = run
@@ -108,7 +102,7 @@ export function Working({ run, reading, read, disabled }) {
     <q>{run.notation.quote}</q>
     <div className="working-line" aria-hidden><b><em>?</em>　<em>?</em>　<em>?</em></b></div>
   </section>
-  if (!rows.length && !current) return <h3><NotebookPen size={18} />{ui.yourWork}</h3>
+  if (!rows.length && !current) return mobile ? null : <h3><NotebookPen size={18} />{ui.yourWork}</h3>
   const method = coach?.method || identifyMethod(rows, lesson)
   return <section className="method">
     {run.phase === 'guided' && coach && !coach.index && coach.method === run.method &&
@@ -118,7 +112,7 @@ export function Working({ run, reading, read, disabled }) {
       </details>}
     {!!rows.length && <>
       <div className="row-heading">
-        <h3><NotebookPen size={20} aria-hidden />{complete ? ui.yourMethod : ui.yourWork}</h3>
+        <h3><NotebookPen size={20} aria-hidden />{complete ? mobile ? ui.wordsOnPaper : ui.yourMethod : ui.yourWork}</h3>
         <button className="listen-link" disabled={disabled} onClick={() => read(0, true)}><Headphones size={17} />{ui.hearSteps}</button>
       </div>
       <ol>{rows.map((step, i) => <li key={step.id || i} className={[step.status, reading === i ? 'reading' : ''].join(' ')}>
@@ -199,50 +193,4 @@ export function Dialog({ title, close, children }) {
       {children}
     </div>
   </dialog>
-}
-
-export function LearnerNames({ family, back }) {
-  const ui = useCopy()
-  const { data, setData } = family
-  function save(event) {
-    event.preventDefault()
-    const names = new FormData(event.currentTarget).getAll('learner').map(learnerName)
-    setData(value => ({ ...value, names }))
-    back()
-  }
-  return <form className="learner-names" onSubmit={save}>
-    <p className="muted">{ui.nameHint} {family.id ? ui.familyNames : ui.guestNames}</p>
-    {data.books.map((_, i) => <label key={i}>
-      <Avatar index={i} />{ui.child(i + 1)}
-      <input name="learner" autoComplete="off" maxLength={maxNameLength} defaultValue={data.names?.[i]} />
-    </label>)}
-    <div className="actions">
-      <button type="button" className="button" onClick={back}>{ui.cancel}</button>
-      <button className="button primary">{ui.saveNames}</button>
-    </div>
-  </form>
-}
-
-export function Books({ data, family, openFamily, editNames, switchBook, erase, toggleAuto }) {
-  const ui = useCopy()
-  const book = data.books[data.active]
-  const independent = book.history.filter(entry => !entry.attempts[2].hints && !entry.attempts[2].assisted).length
-  return <>
-    <p className="muted">{ui.profileIntro}</p>
-    <div className="profiles">{data.books.map((_, i) => <button key={i} aria-pressed={data.active === i}
-      onClick={() => switchBook(i)}><Avatar index={i} /><bdi>{data.names?.[i] || ui.child(i + 1)}</bdi></button>)}</div>
-    <button className="listen-link" onClick={editNames}><Pencil size={16} />{ui.editNames}</button>
-    <label className="auto"><input type="checkbox" checked={data.autoStop} onChange={toggleAuto} />{ui.autoStop}</label>
-    <FamilyLink family={family} open={openFamily} />
-    <h3>{ui.past}</h3>
-    {!!book.history.length && <p className="muted">{ui.record(independent, book.history.length)}</p>}
-    {!book.history.length && <p className="muted">{ui.empty}</p>}
-    {book.history.map(entry => <details className="review" key={entry.date}>
-      <summary>{ui.stories[entry.attempts[0].lesson.item].title} · {new Date(entry.date).toLocaleDateString(ui.language + '-IN', { day: 'numeric', month: 'short' })}
-        <small>{ui.methods[entry.attempts[0].method]}</small></summary>
-      <Results attempts={entry.attempts} />
-    </details>)}
-    {!!(book.history.length || book.saved) && <button className="text-button" onClick={erase}>
-      <Trash2 size={16} />{ui.clear}</button>}
-  </>
 }

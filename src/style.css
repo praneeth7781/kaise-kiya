@@ -58,9 +58,6 @@ small, .muted, .step-note, .history, .previous-work { color: var(--muted); font-
 .sound-toggle { width: 44px; }
 .avatar, .step-pin { display: grid; place-items: center; border-radius: 50%; flex: none; }
 .avatar { width: 34px; height: 34px; }
-.avatar-0 { color: #9a5300; background: #ffe9b6; }
-.avatar-1 { color: #76469b; background: #eee4fc; }
-.avatar-2 { color: var(--success); background: #dff5e9; }
 .roadmap { padding: 0; font-size: .9rem; color: var(--muted); font-weight: 600; }
 .roadmap li + li::before { content: ''; width: clamp(8px, 1.5vw, 22px); height: 1px; background: var(--line); }
 .step-pin { width: 25px; height: 25px; background: var(--desk); font-size: .85rem; }
@@ -102,13 +99,6 @@ mark { color: inherit; font-weight: 750; background: linear-gradient(178deg, tra
 }
 .grid-paper h3 { font: inherit; font-weight: 620; color: var(--muted); }
 .picker h2 { font-size: 1.35rem; }
-.profiles { display: flex; gap: 10px; margin-top: 12px; }
-.profiles button {
-  background: white; border: 1px solid var(--line); flex: 1; min-width: 0;
-  flex-direction: column; justify-content: flex-start; padding: 12px 6px; font-size: .95rem;
-}
-.profiles button:hover { background: var(--desk); }
-.profiles [aria-pressed=true] { background: var(--soft); border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .pick-actions, .tools { justify-content: space-between; margin: auto -8px 0; flex-wrap: wrap; gap: 0 6px; }
 .start-area, .voice-panel, .type-form, .number-pad { display: grid; gap: 14px; align-content: center; min-width: 0; }
 .start-area, .voice-panel { text-align: center; align-self: center; }
@@ -216,7 +206,6 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
   .page { padding-top: 24px; }
 }
 @media (max-width: 760px) {
-  .page { width: min(94%, 560px); padding-block: 16px 24px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .paper { --pad: 17px; border-radius: 15px; }
   .problem { padding-block: 6px 12px; }
@@ -225,33 +214,23 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
   .problem h1 br { display: none; }
   .problem h1 { text-wrap: pretty; }
   .question-label { font-size: .91rem; }
-  .question-label svg { width: 29px; height: 29px; padding: 6px; }
   .abstract h1 { font-size: 2rem; }
   .abstract p { font-size: .9rem; }
   .groups { gap: 4px; }
   .groups span { font-size: 1.1rem; padding: 5px 7px; }
   .grid-paper { padding-block: 12px 5px; gap: 7px; background-size: 20px 20px; }
   .grid-paper h3, .picker h2 { font-size: 1rem; }
-  .start-area, .voice-panel, .type-form, .number-pad { gap: 9px; }
-  .start-area, .voice-panel { width: min(100%, 440px); margin-inline: auto; }
-  .start-area p { font: inherit; }
-  .start-area .button { min-height: 49px; }
-  .start-area small, .voice-panel small { font-size: .84rem; }
+  .voice-panel, .type-form, .number-pad { gap: 9px; }
+  .voice-panel { width: min(100%, 440px); margin-inline: auto; }
   .reply, .voice-panel { font-size: .95rem; }
-  .back span { display: none; }
-  .back { margin-right: -6px; }
   .entry { padding-block: 0; }
   .entry input { font-size: 1.15rem; }
   .keys { gap: 7px; }
   .keys button, .input-methods button { min-height: 45px; }
   .keys button:not(.primary) { font-size: 1.25rem; }
   .listen-link, .back, .text-button { font-size: .87rem; padding-inline: 7px; gap: 5px; }
-  .method li { font-size: .93rem; padding-block: 1px; }
   .method > * + * { margin-top: 4px; }
-  .method li > div { flex-basis: 120px; }
-  .equation { font-size: 1.08rem; }
   .connection b { font-size: 1.28rem; }
-  .voice-panel:has(.number-pad) .input-methods { order: -1; }
   .practice-info { margin-top: 12px; gap: 0; font-size: .86rem; flex-wrap: wrap; }
   .practice-info details { max-width: 100%; }
   .practice-info summary { gap: 4px; }
@@ -259,38 +238,14 @@ dialog::backdrop { background: #0d214661; backdrop-filter: blur(3px); }
   .summary-card h1 { font-size: 1.65rem; }
 }
 @media (max-width: 600px) {
-  .brand { font-size: 1.35rem; }
-  .brand svg { width: 29px; height: 29px; margin-right: 6px; }
-  .my-book { gap: 3px; font-size: .85rem; }
-  .my-book bdi { max-width: max(64px, 20vw); }
-  .my-book .unnamed { white-space: normal; line-height: 1.2; }
-  .settings { gap: 0; }
-  .language-toggle { padding-inline: 6px; font-size: .86rem; }
-  .roadmap { gap: 6px; font-size: .84rem; }
-  .roadmap li { gap: 5px; }
-  .roadmap li:not([aria-current]) span + span { display: none; }
-  .roadmap li + li::before { width: 12px; }
-  .step-pin { width: 21px; height: 21px; }
   .sheet { padding: 16px; }
-  .profiles button { padding: 8px 3px; }
   .results summary { font-size: .9rem; }
   .results summary b { font-size: 1rem; }
   .results small { font-size: .8rem; }
   .fields { grid-template-columns: 1fr 1fr; }
   .fields label:first-child { grid-column: 1 / -1; }
 }
-@media (max-width: 460px) {
-  .my-book .avatar { display: none; }
-  .language-toggle svg { display: none; }
-}
-@media (max-width: 360px) {
-  .brand svg { display: none; }
-}
 @media (max-width: 390px) {
-  .brand { font-size: 1.2rem; }
-  .paper { --pad: 12px; }
-  .input-methods button { font-size: .85rem; }
-  .practice-info { flex-direction: column; }
   .question-label { gap: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {

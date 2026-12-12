@@ -1,0 +1,137 @@
+@media (max-width: 760px) {
+  :root {
+    --ink: #182d58;
+    --accent: #22458f;
+    --muted: #53617b;
+    --desk: #fffbf3;
+    --sheet: var(--desk);
+    --line: #d9dce1;
+    --rule: #5f88cc26;
+    --margin: clamp(18px, 6.5vw, 32px);
+    --lines: linear-gradient(to right, transparent var(--margin), #e3625c55 var(--margin) calc(var(--margin) + 1px), transparent 0),
+      repeating-linear-gradient(transparent 0 30px, var(--rule) 30px 31px);
+  }
+  #root { min-height: 100dvh; display: flex; flex-direction: column; }
+  .topbar, dialog { background: var(--desk); }
+  .topbar-inner, .page { width: min(100%, 560px); }
+  .topbar-inner { padding: 6px 14px; min-height: 67px; flex-wrap: nowrap; }
+  .topbar .brand { margin-left: 6px; font-size: 1.5rem; letter-spacing: -.06em; }
+  .brand span { font: italic 800 1.7rem/1 Georgia, serif; }
+  .brand svg, .language-toggle svg { display: none; }
+  .settings { gap: 5px; }
+  .settings button, .lesson-back { min-width: 44px; padding: 0; }
+  .language-toggle { color: var(--ink); font-size: .98rem; white-space: nowrap; text-decoration: underline dashed; text-underline-offset: 5px; }
+  .topbar .settings { flex-shrink: 0; }
+  .topbar :is(.brand,.my-book,.language-toggle,.sound-toggle):hover { background: transparent; }
+  .settings .my-book :is(.avatar,.initial) { width: 40px; height: 40px; }
+  .settings .my-book .initial { display: grid; place-items: center; border-radius: 50%; background: #edeeef; font-size: 1.14rem; font-weight: 760; }
+  .lesson-title { text-align: center; font: 650 1rem/1.2 var(--display); padding: 0; gap: 4px; }
+  .profile-back { font-size: 1rem; padding-inline: 4px; }
+  .page { margin-block: 0; padding: 0 0 max(18px,env(safe-area-inset-bottom)); }
+  .page > .error, .voice-error { margin: 8px 16px; }
+  .page:has(> .practice-view:not([hidden]) .open-notebook) { flex: 1; display: flex; flex-direction: column; padding: 0; }
+  .practice-view:not([hidden]), .open-notebook, .ruled-page { display: flex; flex: 1; flex-direction: column; }
+  .ruled-page { background: var(--lines); }
+  .ruled-page .problem { padding: 13px 20px 0 calc(var(--margin) + 15px); }
+  .ruled-page .row-heading { margin-bottom: 8px; gap: 4px; }
+  .ruled-page .question-label { font: 710 1.04rem/1.2 var(--display); }
+  .ruled-page .question-label svg, .lesson .question-label svg { display: none; }
+  .ruled-page .listen-link {
+    border: 1px solid var(--line); color: var(--accent); background: var(--desk);
+    border-radius: 50%; margin: 0; padding: 0; height: 44px;
+  }
+  .ruled-page .listen-link[aria-pressed=true] { background: var(--accent); color: white; }
+  .keyboard-start { color: var(--muted); padding: 0; }
+  .ruled-page h1 { font: 670 clamp(1.48rem,7.2vw,1.85rem)/max(31px,1.14em) var(--display); }
+  :lang(en).ruled-page h1 { letter-spacing: -.025em; }
+  .ruled-page mark { white-space: nowrap; background: linear-gradient(transparent 47%, #ffe18d 47% 92%, transparent 92%); }
+  .drawing { position: relative; flex: 1; min-height: 94px; margin: 8px 0 12px; }
+  .drawing > * { position: absolute; inset: 0; margin: auto; width: min(69%, 315px); height: 100%; max-height: 31dvh; object-fit: contain; }
+  .drawing img { transform: rotate(3deg); filter: drop-shadow(0 5px 0 #261c061f); }
+  .explain-aloud { flex-direction: column; font: 730 1.16rem/1.3 var(--display); padding: 10px 0 18px; }
+  .explain-aloud:hover { background: transparent; }
+  .explain-aloud .mic, .voice-visual > .mic {
+    width: 72px; height: 72px; display: grid; place-items: center;
+    border-radius: 50%; box-shadow: 0 0 0 5px #244fa61c;
+  }
+  .voice-visual { gap: 15px; }
+  .voice-visual .wave { gap: 4px; }
+  .voice-visual .wave i { width: 4px; }
+  .explain-aloud .wave i { background: #7793c7; }
+  .open-notebook footer {
+    border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 6px;
+    padding: 8px 16px max(8px,env(safe-area-inset-bottom));
+  }
+  .open-notebook footer button { font-size: .95rem; padding-inline: 5px; font-weight: 680; }
+  .ruled-page .resume { margin: 4px 20px 14px; }
+  .ruled-page .resume small { display: block; margin-top: 0; }
+  .sheet .pick-actions { margin-top: 12px; }
+
+  .lesson { gap: 14px; }
+  .lesson .paper, .summary-card { border: 0; box-shadow: none; }
+  .lesson .problem { padding: 9px 20px 16px; }
+  .lesson .problem h1 { letter-spacing: -.02em; }
+  .lesson .grid-paper { border: 0; padding: 9px 20px; border-radius: 0; background: var(--lines); gap: 8px; }
+  .lesson .grid-paper > .method { padding-left: calc(var(--margin) - 5px); }
+  .lesson .method .row-heading h3 { font-size: 1.15rem; font-weight: 740; color: var(--ink); }
+  .lesson .method .row-heading h3 svg { display: none; }
+  .lesson .method li { display: grid; gap: 0; border: 0; padding: 6px 0; font-size: 1.05rem; }
+  .lesson .method li:is(.error,.unclear) { padding-inline: 8px; }
+  .lesson .method li.verified q { background: linear-gradient(transparent 35%, #ffe699 35% 94%, transparent 94%); }
+  .lesson .equation { justify-self: start; padding: 0; font: 730 1.46rem/1.25 var(--display); }
+  .lesson .equation b { font-style: italic; font-synthesis: style; }
+  .lesson .connection b { color: var(--accent); border-bottom: 3px double currentColor; }
+  .lesson .reply { padding: 7px 10px; background: var(--desk); border-radius: 12px; line-height: 1.4; }
+  .lesson .reply .chiku { margin: 0; width: 57px; }
+  .lesson .tools { margin-top: 0; }
+  .lesson .voice-panel { padding-inline: 18px; }
+  .lesson .input-methods { order: -1; gap: 8px; }
+  .lesson .input-methods button { min-height: 50px; font-size: 1rem; }
+  .lesson .input-methods .mic { background: var(--accent); color: white; border-color: var(--accent); }
+  .lesson .input-methods button:not(.mic) { flex: 0 0 48px; }
+  .lesson .input-methods button[aria-expanded=true] { background: var(--soft); border-color: var(--accent); }
+  .lesson .voice-visual .mic span { display: none; }
+  .lesson .voice-visual .mic svg { width: 28px; height: 28px; }
+  .lesson .command-mic { margin: 0 auto; }
+  .practice-info { flex-direction: column; }
+  .practice-view > .command-mic { padding-inline: 18px; }
+
+  .personal-notebook, .learner-profile { padding: 0 21px 20px; }
+  .personal-notebook { padding-top: 19px; }
+  .personal-notebook h1 { font-size: 1.88rem; letter-spacing: -.025em; font-weight: 760; }
+  .personal-notebook nav { display: flex; gap: 10px; margin: 13px 0 16px; border-bottom: 1px solid var(--line); }
+  .personal-notebook nav button { flex: 1; border-radius: 0; border-bottom: 3px solid transparent; color: var(--muted); }
+  .personal-notebook nav button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+  .book-note { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
+  .book-note .chiku { width: 66px; margin: 0; }
+  .book-note h2 { font-size: 1.15rem; }
+  .personal-notebook .proof { background: #f1eee6; }
+  .review > summary :is(.place,img) { width: 54px; height: 44px; object-fit: contain; }
+  .learner-profile .learner { flex-direction: column; gap: 6px; text-align: center; }
+  .learner-profile .learner .avatar { width: 86px; height: 86px; }
+  .learner-profile .learner .avatar svg { width: 49px; height: 49px; }
+  .learner > .listen-link[aria-expanded=true] svg { transform: rotate(180deg); }
+  .profile-settings { display: grid; gap: 0; }
+  .profile-settings > :is(button,label) { border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; }
+  .profile-settings .family-link { background: none; }
+  .profile-settings .auto { color: var(--ink); font-size: 1rem; gap: 13px; }
+  .profile-settings .auto input { height: 21px; width: 21px; margin: 0; }
+  .profile-settings .text-button { margin: 0; color: #9c3429; }
+}
+@media (max-width: 760px) and (max-height: 620px) {
+  .topbar-inner { min-height: 56px; }
+  .ruled-page .problem { padding-top: 3px; }
+  .ruled-page .row-heading { margin-bottom: 1px; }
+  .ruled-page .resume { font-size: .85rem; padding: 5px 10px; margin-bottom: 4px; }
+  .explain-aloud .mic { width: 58px; height: 58px; }
+  .explain-aloud { padding-bottom: 10px; }
+}
+@media (max-width: 360px) {
+  .topbar-inner { padding-inline: 9px; }
+  .settings { gap: 2px; }
+  .lesson-title { font-size: .9rem; }
+  .ruled-page .problem { padding-right: 13px; }
+  .open-notebook footer { padding-inline: 9px; }
+  .open-notebook footer button { gap: 5px; font-size: .85rem; }
+  .personal-notebook, .learner-profile { padding-inline: 15px; }
+}

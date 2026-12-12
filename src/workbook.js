@@ -1,11 +1,17 @@
 import { validRun, nextStory } from './practice.js'
-import { makeLesson, validLesson } from './lesson.js'
+import { makeLesson, stories, validLesson } from './lesson.js'
 import { readNumbers } from './numbers.js'
 import { methods } from './coaching.js'
 
 const storageKey = 'kaise-kiya.books.v1'
 export const learnerCount = 3
 export const maxNameLength = 32
+export const avatars = ['sun', 'star', 'leaf', 'cat', 'rocket', 'fish']
+
+export function avatarFor(data, index) {
+  const selected = data.avatars?.[index]
+  return avatars.includes(selected) ? selected : avatars[index]
+}
 
 export function learnerName(value) {
   if (typeof value !== 'string' || value.length > maxNameLength) return ''
@@ -19,6 +25,7 @@ export function loadBooks(cached) {
     const data = cached || JSON.parse(localStorage.getItem(storageKey))
     if (!Number.isInteger(data?.active) || !initial.books[data.active] || data.books?.length !== learnerCount) return initial
     if (data.names !== undefined) data.names = initial.books.map((_, i) => learnerName(data.names?.[i]))
+    if (data.avatars !== undefined) data.avatars = initial.books.map((_, i) => avatarFor(data, i))
     for (const book of data.books) {
       if (!validRun(book.saved)) book.saved = null
       book.history = book.history.filter(entry => entry.attempts.length === 3 &&
@@ -58,6 +65,15 @@ export function recordTeaching(data, method) {
   const taught = { ...book.progress.taught, [method]: true }
   books[data.active] = { ...book, progress: { ...book.progress, taught } }
   return { ...data, books }
+}
+
+export function learnerProgress(book) {
+  const { history, progress } = book
+  const rounds = Object.keys(stories).reduce((total, item) => total + (progress?.places?.[item] || 0), 0)
+  const discovered = Object.keys(methods).filter(id => progress?.examples?.[id]?.equations?.length)
+  const taught = discovered.filter(id => progress.taught?.[id])
+  const independent = history.filter(({ attempts }) => !attempts[2].hints && !attempts[2].assisted).length
+  return { rounds: Math.max(rounds, history.length), discovered, taught, independent }
 }
 
 export function recordRun(data, run) {

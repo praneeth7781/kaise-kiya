@@ -1,7 +1,7 @@
 import { coachingStart, coachReply, methods, nextQuestions } from './coaching.js'
 import { makeLesson, stories } from './lesson.js'
 import { activeLesson, phases, startRun } from './practice.js'
-import { learnerCount, learnerName } from './workbook.js'
+import { avatars, learnerCount, learnerName } from './workbook.js'
 
 function check(condition) {
   if (!condition) throw new TypeError('Invalid notebook data')
@@ -81,9 +81,14 @@ export function cloudBooks(data) {
     check(Array.isArray(data.names) && data.names.length === learnerCount)
     check(data.names.every(name => name === learnerName(name)))
   }
+  if (data.avatars !== undefined) {
+    check(Array.isArray(data.avatars) && data.avatars.length === learnerCount)
+    check(data.avatars.every(id => avatars.includes(id)))
+  }
   return {
     active: count(data.active, learnerCount - 1), language: data.language === 'en' ? 'en' : 'hi',
     ...(data.names && { names: data.names }),
+    ...(data.avatars && { avatars: data.avatars }),
     muted: !!data.muted, autoStop: data.autoStop !== false,
     books: data.books.map(book => {
       check(Array.isArray(book.history) && book.history.length <= 24)

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { createFamilyMiddleware } from '../server/family.js'
 import { cloudBooks, restoreBooks } from '../src/familyData.js'
-import { loadBooks, recordRun, recordTeaching, recommendation } from '../src/workbook.js'
+import { avatarFor, loadBooks, recordRun, recordTeaching, recommendation } from '../src/workbook.js'
 import { startRun, takeTurn, nextStage, validRun } from '../src/practice.js'
 import { makeLesson } from '../src/lesson.js'
 import { validPassword } from '../src/password.js'
@@ -54,6 +54,19 @@ test('optional names follow the original profile across renames and sync', async
   for (const names of [null, ['Mira'], [3, '', ''], ['a'.repeat(33), '', ''], ['a\0b', '', '']]) {
     assert.throws(() => cloudBooks({ ...data, names }))
   }
+})
+
+test('avatars are optional, synced by learner slot, and restricted to known icons', () => {
+  const data = loadBooks()
+  assert.equal(avatarFor(restoreBooks(cloudBooks(data)), 1), 'star')
+  data.avatars = ['fish', 'cat', 'rocket']
+  const saved = restoreBooks(cloudBooks({ ...data, active: 2 }))
+  assert.deepEqual(saved.avatars, data.avatars)
+  assert.equal(avatarFor(saved, saved.active), 'rocket')
+  for (const avatars of [null, ['cat'], ['cat','sun','unknown'], ['cat','star',2]]) {
+    assert.throws(() => cloudBooks({ ...data, avatars }))
+  }
+  assert.deepEqual(loadBooks({ ...data, avatars: ['rocket', null] }).avatars, ['rocket','star','leaf'])
 })
 
 test('sync rejects malformed practice data and rebuilds question text', async () => {
@@ -116,6 +129,7 @@ test('PostgreSQL family isolation, restore, concurrent saves, revocation and del
     const newPassword = randomBytes(6).toString('base64url')
     const data = cloudBooks(recordRun(loadBooks(),await guided()))
     data.names = ['आरव', 'Mira', '']
+    data.avatars = ['fish','cat','leaf']
     const first = await request({action:'create', username, password, data})
     assert.equal(first.status,200)
     assert.equal((await request({action:'create', username, password, data})).status,409)
@@ -133,7 +147,7 @@ test('PostgreSQL family isolation, restore, concurrent saves, revocation and del
     assert.equal((await request({ action:'join', username, password:randomBytes(16).toString('hex') })).status,403)
     const second = await request({action:'join',username,password})
     assert.deepEqual(second.data.data,data)
-    const { names, ...legacy } = data
+    const { names, avatars, ...legacy } = data
     const other = second.cookie.split(';')[0]
     const results = await Promise.all([token, other].map((cookie,i) =>
       request({ action:'save', id, revision, data:{...legacy, active:i+1} },cookie)))
@@ -141,6 +155,7 @@ test('PostgreSQL family isolation, restore, concurrent saves, revocation and del
     const latest = await request({ action:'read', id }, token)
     assert.equal(latest.data.revision,2)
     assert.deepEqual(latest.data.data.names, names)
+    assert.deepEqual(latest.data.data.avatars, avatars)
     assert.deepEqual(latest.data.data,results.find(x => x.status === 409).data.data)
     assert.equal((await request({ action:'leave', id },other)).status,200)
     assert.equal((await request({ action:'read', id },other)).status,401)
