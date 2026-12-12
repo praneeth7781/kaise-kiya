@@ -17,6 +17,16 @@ async function turns(run, ...texts) {
   return run
 }
 
+test('English recognition can split a spoken total into hundreds and units without changing an addition', async () => {
+  const words = 'I double 48 and got 96 then I added 48 and got 100 and 38'
+  const attempt = await local(startRun(mango), words)
+  assert.equal(attempt.session.answer.value, 138)
+  assert.equal(attempt.session.ready, false)
+  assert.equal((await local(attempt, '100 and 44')).session.ready, true)
+  assert.deepEqual(readNumbers('Add 100 and 38', 'en').map(n => n.value), [100, 38])
+  assert.deepEqual(readNumbers('I got 200 and 14 more came in', 'en').map(n => n.value), [200, 14])
+})
+
 test('rounding from the market to an independently solved exercise, with a wrong checkpoint and reload', async () => {
   const story = await local(startRun(mango), rounding)
   assert.equal(story.session.prompt, 'छह रुपये ज़्यादा गिन लिए थे, तो वो घटा दिए।')

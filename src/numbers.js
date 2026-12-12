@@ -65,6 +65,7 @@ function wordValue(word) {
 }
 
 export function readNumbers(text, language) {
+  const total = /(?:^\s*|\b(?:got|equals|(?:answer|total)\s+is)\s+)([1-9]00)\s+and\s+([1-9]\d?)\s*[.!?।]?\s*$/id.exec(text)
   const tokens = [...text.matchAll(/(?<![\p{N}\p{L}])[−-][0-9०-९]+(?:\.[0-9०-९]+)?|[0-9०-९]+(?:[./⁄][0-9०-९]+)?|[½¼¾]|[\p{L}\p{M}]+/gu)].map((m) => ({
     word: language === 'en' && /^(do|so|teen|tin|char|sow)$/i.test(m[0]) ? '' : normalizeText(m[0]),
     start: m.index,
@@ -90,6 +91,8 @@ export function readNumbers(text, language) {
     let part = small(i)
     if (oneAndHalf.test(word) && joined(tokens[i], tokens[i + 1]) && hundreds.test(tokens[i + 1].word)) {
       part = { value: 150, last: i + 1 }
+    } else if (total && tokens[i].start === total.indices[1][0]) {
+      part = { value: Number(total[1]) + Number(total[2]), last: i + 2 }
     } else if (word === 'one' && joined(tokens[i], tokens[i + 1]) && tens.test(tokens[i + 1].word)) {
       const remainder = small(i + 1)
       part = { value: 100 + remainder.value, last: remainder.last }

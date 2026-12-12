@@ -76,6 +76,17 @@ test('close numeric alternatives flag only the differing span, including its loc
   assert.deepEqual(number.alternatives, ['छह'])
 })
 
+test('alternate readings of a spoken total recheck the entire number only when values differ', () => {
+  for (const [alternative, expected] of [['138', []], ['130', ['100 and 38']]]) {
+    const { voice, mics, submissions } = harness({}, 'en')
+    voice.start()
+    mics[0].hear(match('I got 100 and 38'), match('I got ' + alternative))
+    voice.stop()
+    mics[0].onend()
+    assert.deepEqual(submissions[0].uncertainNumbers.map(n => n.word), expected)
+  }
+})
+
 test('a confident stated arithmetic error is delivered intact', () => {
   const { voice, mics, submissions } = harness()
   voice.start()
