@@ -1,3 +1,4 @@
+import { translator } from './languages.js'
 import { validRun, nextStory } from './practice.js'
 import { makeLesson, stories, validLesson } from './lesson.js'
 import { readNumbers } from './numbers.js'
@@ -175,19 +176,23 @@ export function suggestion(next, ui) {
   if (next.reviewExtras) return ui.countExtras
   if (!next.method) return ui.howToStart
   const method = ui.methods[next.method]
-  if (next.pattern) return ui.language === 'en' ? 'You had to recheck ' + next.pattern + ' in more than one round. Try it again.' :
-    next.pattern + ' वाले कदम को कई बार जाँचना पड़ा। चलो फिर कोशिश करें।'
-  if (next.review) return ui.language === 'en' ? 'Let’s revisit a step that needed another try. ' + method + '.' :
-    'जहाँ फिर से कोशिश करनी पड़ी थी, वही दोहराएँ। ' + method + '।'
-  if (next.uses >= 2) return ui.language === 'en' ? 'You used this on your own ' + next.uses + ' times recently. ' + method + '.' :
-    'तुमने हाल में ' + next.uses + ' बार खुद ये तरीका अपनाया। ' + method + '।'
+  const t = translator(ui.language)
+  if (next.pattern) return t(next.pattern + ' वाले कदम को कई बार जाँचना पड़ा। चलो फिर कोशिश करें।',
+    'You had to recheck ' + next.pattern + ' in more than one round. Try it again.',
+    `${ui.methods[next.pattern] || next.pattern} దగ్గర చాలాసార్లు మళ్లీ చూడాల్సి వచ్చింది. ఇంకోసారి ప్రయత్నించు.`)
+  if (next.review) return t('जहाँ फिर से कोशिश करनी पड़ी थी, वही दोहराएँ। ' + method + '।',
+    'Let’s revisit a step that needed another try. ' + method + '.',
+    'మళ్లీ ప్రయత్నించాల్సి వచ్చిన దశను ఇంకోసారి చేద్దాం. ' + method + '.')
+  if (next.uses >= 2) return t('तुमने हाल में ' + next.uses + ' बार खुद ये तरीका अपनाया। ' + method + '।',
+    'You used this on your own ' + next.uses + ' times recently. ' + method + '.',
+    `ఈ మధ్య ఈ పద్ధతిని ${next.uses} సార్లు సొంతంగా వాడావు. ${method}.`)
   return ui.tryAgain(method)
 }
 
 export function spokenStory(text, currentItem, language) {
-  const item = /टिकट|बस|ticket|bus/i.test(text) ? 'tickets' :
-    /कॉप|कापी|कापि|notebook|cop(y|ies)/i.test(text) ? 'notebooks' :
-    /आम|mango|aam/i.test(text) ? 'mangoes' : currentItem
+  const item = /టికె|టిక్కె|బస్సు|टिकट|बस|ticket|bus/i.test(text) ? 'tickets' :
+    /పుస్తక|నోట్|నోటు|कॉप|कापी|कापि|notebook|cop(y|ies)/i.test(text) ? 'notebooks' :
+    /మామిడి|आम|mango|aam/i.test(text) ? 'mangoes' : currentItem
   const numbers = readNumbers(text, language).map(number => number.value)
   const prices = numbers.filter(value => value >= 11 && value <= 99)
   const quantities = numbers.filter(value => value >= 2 && value <= 9)

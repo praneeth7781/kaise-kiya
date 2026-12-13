@@ -1,3 +1,5 @@
+import { languageFor, translator } from './languages.js'
+import { spokenEquation } from './coaching.js'
 import { readNumbers } from './numbers.js'
 import { findPromptClip } from './promptClips.js'
 
@@ -83,25 +85,37 @@ export function watchVoiceMode(onChange, browser = window) {
 }
 
 export function createVoice(callbacks = {}, browser = window) {
-  const language = callbacks.language === 'en' ? 'en' : 'hi'
-  const en = language === 'en'
+  const language = languageFor(callbacks.language)
+  const t = translator(language)
   const locale = language + '-IN'
   const apple = browser.webkit?.messageHandlers?.kaiseSpeech
   const micErrors = {
-    'not-allowed': apple ? (en ? 'Allow the microphone for Kaise Kiya in iPhone Settings.' : 'iPhone की सेटिंग्स में Kaise Kiya के लिए माइक चालू करो।') :
-      (en ? 'Allow microphone access, then try again.' : 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।'),
-    'service-not-allowed': apple ? (en ? 'Allow Speech Recognition for Kaise Kiya in iPhone Settings.' : 'iPhone की सेटिंग्स में Kaise Kiya के लिए Speech Recognition चालू करो।') :
-      (en ? 'This browser doesn’t allow speech recognition.' : 'इस ब्राउज़र में आवाज़ पहचानने की अनुमति नहीं है।'),
-    interrupted: en ? 'Speech recognition stopped. Tap the mic to try again.' : 'आवाज़ पहचानना रुक गया। माइक दबाकर फिर बोलो।',
-    'audio-capture': en ? 'Check your microphone and try again.' : 'माइक नहीं मिल रहा। माइक जाँचकर फिर कोशिश करें।',
-    'language-not-supported': en ? 'English speech recognition isn’t available on this device.' : 'इस फ़ोन पर हिन्दी में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।',
-    network: en ? 'Check your internet connection and try speaking again.' : 'आवाज़ पहचानने के लिए इंटरनेट जाँचें और फिर कोशिश करें।',
+    'not-allowed': apple ? t('iPhone की सेटिंग्स में Kaise Kiya के लिए माइक चालू करो।',
+      'Allow the microphone for Kaise Kiya in iPhone Settings.',
+      'iPhone సెట్టింగ్స్‌లో Kaise Kiya కోసం మైక్‌కి అనుమతి ఇవ్వండి.') :
+      t('माइक की अनुमति दें, फिर दोबारा कोशिश करें।', 'Allow microphone access, then try again.', 'మైక్‌కి అనుమతి ఇచ్చి మళ్లీ ప్రయత్నించండి.'),
+    'service-not-allowed': apple ? t('iPhone की सेटिंग्स में Kaise Kiya के लिए Speech Recognition चालू करो।',
+      'Allow Speech Recognition for Kaise Kiya in iPhone Settings.',
+      'iPhone సెట్టింగ్స్‌లో Kaise Kiya కోసం Speech Recognition ఆన్ చేయండి.') :
+      t('इस ब्राउज़र में आवाज़ पहचानने की अनुमति नहीं है।', 'This browser doesn’t allow speech recognition.', 'ఈ బ్రౌజర్‌లో మాటలు గుర్తించడానికి అనుమతి లేదు.'),
+    interrupted: t('आवाज़ पहचानना रुक गया। माइक दबाकर फिर बोलो।',
+      'Speech recognition stopped. Tap the mic to try again.',
+      'మాటలు గుర్తించడం ఆగింది. మైక్ నొక్కి మళ్లీ చెప్పు.'),
+    'audio-capture': t('माइक नहीं मिल रहा। माइक जाँचकर फिर कोशिश करें।', 'Check your microphone and try again.', 'మైక్ సరిచూసి మళ్లీ ప్రయత్నించు.'),
+    'language-not-supported': t('इस फ़ोन पर हिन्दी में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।',
+      'English speech recognition isn’t available on this device.',
+      'ఈ పరికరంలో తెలుగు మాటలను గుర్తించే సౌకర్యం లేదు. జవాబు రాయవచ్చు.'),
+    network: t('आवाज़ पहचानने के लिए इंटरनेट जाँचें और फिर कोशिश करें।', 'Check your internet connection and try speaking again.', 'ఇంటర్నెట్ కనెక్షన్ సరిచూసి మళ్లీ చెప్పు.'),
   }
-  const micRetry = en ? 'I didn’t catch that. Tap the mic and try again.' : 'आवाज़ साफ़ नहीं सुनाई दी। माइक दबाकर फिर बोलें।'
-  const noMic = en ? 'The mic is unavailable. You can type your answer.' : 'इस पेज पर माइक उपलब्ध नहीं है। आप अपना जवाब लिख सकते हैं।'
-  const noAudio = en ? 'Audio couldn’t play. Tap “Listen again”.' : 'आवाज़ नहीं चल पाई। “फिर से सुनें” दबाओ।'
-  const noVoice = en ? 'No English voice found. Enable one on your device and tap “Listen again”.' : 'फ़ोन में हिन्दी आवाज़ नहीं मिली। “फिर से सुनें” दबाओ।'
-  const deviceTimeout = en ? 'Audio took too long to start. Tap “Listen again”.' : 'आवाज़ शुरू होने में देर हुई। “फिर से सुनें” दबाओ।'
+  const micRetry = t('आवाज़ साफ़ नहीं सुनाई दी। माइक दबाकर फिर बोलें।', 'I didn’t catch that. Tap the mic and try again.', 'సరిగా వినిపించలేదు. మైక్ నొక్కి మళ్లీ చెప్పు.')
+  const noMic = t('इस पेज पर माइक उपलब्ध नहीं है। आप अपना जवाब लिख सकते हैं।', 'The mic is unavailable. You can type your answer.', 'మైక్ అందుబాటులో లేదు. జవాబు రాయవచ్చు.')
+  const noAudio = t('आवाज़ नहीं चल पाई। “फिर से सुनें” दबाओ।', 'Audio couldn’t play. Tap “Listen again”.', 'ఆడియో ప్లే కాలేదు. “మళ్లీ విను” నొక్కు.')
+  const noVoice = t('फ़ोन में हिन्दी आवाज़ नहीं मिली। “फिर से सुनें” दबाओ।',
+    'No English voice found. Enable one on your device and tap “Listen again”.',
+    'తెలుగు వాయిస్ దొరకలేదు. పరికరంలో తెలుగు వాయిస్ ఆన్ చేసి “మళ్లీ విను” నొక్కు.')
+  const deviceTimeout = t('आवाज़ शुरू होने में देर हुई। “फिर से सुनें” दबाओ।',
+    'Audio took too long to start. Tap “Listen again”.',
+    'ఆడియో మొదలవడానికి ఆలస్యమైంది. “మళ్లీ విను” నొక్కు.')
   const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
   const supported = Boolean(apple || Recognition) && browser.isSecureContext !== false
   const synthesis = browser.speechSynthesis
@@ -282,9 +296,9 @@ export function createVoice(callbacks = {}, browser = window) {
     if (!text || pending?.text === text) return
     if (session) cancelListening()
     cancelSpeech()
-    const paperText = !en && kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
-    const clip = findPromptClip(paperText)
-    const hearingFallback = !en && kind === 'hearing' && !clip && findPromptClip(text, true)
+    const paperText = language === 'hi' && kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
+    const clip = language !== 'te' && findPromptClip(paperText)
+    const hearingFallback = language === 'hi' && kind === 'hearing' && !clip && findPromptClip(text, true)
 
     function bundled(name) {
       return (import.meta.env?.BASE_URL || '/') + 'audio/' + name + '.mp3'
@@ -317,7 +331,8 @@ export function createVoice(callbacks = {}, browser = window) {
       if (!voice || !browser.SpeechSynthesisUtterance) return onFailure(noVoice)
       let next
       try {
-        next = new browser.SpeechSynthesisUtterance(clip === 'paper' ? paperText : text)
+        const speech = language === 'te' ? spokenEquation(text, language) : clip === 'paper' ? paperText : text
+        next = new browser.SpeechSynthesisUtterance(speech)
         next.lang = voice.lang.replace('_', '-')
         next.rate = 0.92
         next.voice = voice
@@ -394,7 +409,7 @@ export function createVoice(callbacks = {}, browser = window) {
 
   function onHidden() {
     if (!browser.document?.hidden) return
-    if (session) fail(session, en ? 'The mic stopped. Tap it to try again.' : 'माइक रुक गया। फिर से माइक दबाकर बोलें।')
+    if (session) fail(session, t('माइक रुक गया। फिर से माइक दबाकर बोलें।', 'The mic stopped. Tap it to try again.', 'మైక్ ఆగింది. మళ్లీ నొక్కి చెప్పు.'))
     cancelSpeech()
   }
   browser.document?.addEventListener('visibilitychange', onHidden)

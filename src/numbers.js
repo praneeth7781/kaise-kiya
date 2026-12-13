@@ -1,9 +1,13 @@
+export function normalizeDigits(text) {
+  return text.replace(/[०-९౦-౯]/g, digit => '०१२३४५६७८९౦౧౨౩౪౫౬౭౮౯'.indexOf(digit) % 10)
+}
+
 function normalizeText(text) {
-  return text
+  return normalizeDigits(text)
     .normalize('NFD')
     .replace(/\u093c/g, '')
+    .normalize('NFC')
     .toLowerCase()
-    .replace(/[०-९]/g, (digit) => String('०१२३४५६७८९'.indexOf(digit)))
 }
 
 const numberWords = new Map()
@@ -52,8 +56,34 @@ for (const [value, variants] of [
 ])
   register(value, variants)
 
-const tens = /^(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|फॉर्टी|फोर्टी|फोर्टि|नाइंटी|नाइण्टी|नाइंटि)$/
-const hundreds = /^(?:सौ|sau|sow|sao|so|sauu|hundred|हंड्रेड)$/
+const telugu = 'సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది పదకొండు పన్నెండు పదమూడు పద్నాలుగు పదిహేను పదహారు పదిహేడు పద్దెనిమిది పంతొమ్మిది'.split(' ')
+const teluguTens = 'ఇరవై ముప్పై నలభై యాభై అరవై డెబ్బై ఎనభై తొంభై'.split(' ')
+telugu.forEach((word, n) => register(n, word))
+teluguTens.forEach((word, i) => {
+  const n = (i + 2) * 10
+  register(n, word)
+  for (let j = 1; j < 10; j++) register(n + j, word + telugu[j])
+})
+for (let n = 1; n <= 9; n++) register(n * 100, telugu[n] + 'వందలు ' + telugu[n] + 'వందల')
+register(1, 'ఒక ఒక్క ఒకే')
+register(5, 'అయిదు')
+register(14, 'పద్నాల్గు')
+register(18, 'పదెనిమిది')
+register(40, 'నలబై')
+register(80, 'ఎనబై')
+register(90, 'తొంబై')
+
+export function teluguNumber(value) {
+  if (!Number.isInteger(value) || value < 0 || value >= 1000) return String(value)
+  if (value < 20) return telugu[value]
+  const rest = value % 100
+  if (value < 100) return teluguTens[Math.floor(value / 10) - 2] + (value % 10 ? ' ' + telugu[value % 10] : '')
+  const prefix = value < 200 ? (rest ? 'నూట' : 'వంద') : telugu[Math.floor(value / 100)] + (rest ? ' వందల' : ' వందలు')
+  return rest ? prefix + ' ' + teluguNumber(rest) : prefix
+}
+
+const tens = /^(?:నలబై|ఎనబై|తొంబై|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|फॉर्टी|फोर्टी|फोर्टि|नाइंटी|नाइण्टी|नाइंटि)$/
+const hundreds = /^(?:వంద|వందలు|వందల|నూరు|నూట|सौ|sau|sow|sao|so|sauu|hundred|हंड्रेड)$/
 const oneAndHalf = /^(?:डेढ|डेढ़|derh|dedh|de[rh]+dh|डेड़)$/
 function wordValue(word) {
   if (/^[−-]?\d+(\.\d+)?$/.test(word)) return Number(word.replace('−', '-'))
@@ -61,13 +91,13 @@ function wordValue(word) {
     const [top, bottom] = word.split(/[/⁄]/).map(Number)
     return bottom ? top / bottom : undefined
   }
-  return numberWords.get(word)
+  return numberWords.get(word) ?? numberWords.get(word.replace(/(?:ని|ను|కి|కు|తో|లో|గా)$/u, ''))
 }
 
 export function readNumbers(text, language) {
   const total = /(?:^\s*|\b(?:got|equals|(?:answer|total)\s+is)\s+)([1-9]00)\s+and\s+([1-9]\d?)\s*[.!?।]?\s*$/id.exec(text)
-  const tokens = [...text.matchAll(/(?<![\p{N}\p{L}])[−-][0-9०-९]+(?:\.[0-9०-९]+)?|[0-9०-९]+(?:[./⁄][0-9०-९]+)?|[½¼¾]|[\p{L}\p{M}]+/gu)].map((m) => ({
-    word: language === 'en' && /^(do|so|teen|tin|char|sow)$/i.test(m[0]) ? '' : normalizeText(m[0]),
+  const tokens = [...text.matchAll(/(?<![\p{N}\p{L}])[−-][0-9०-९౦-౯]+(?:\.[0-9०-९౦-౯]+)?|[0-9०-९౦-౯]+(?:[./⁄][0-9०-९౦-౯]+)?|[½¼¾]|[\p{L}\p{M}]+/gu)].map((m) => ({
+    word: (language === 'en' || language === 'te') && /^(do|so|teen|tin|char|sow)$/i.test(m[0]) ? '' : normalizeText(m[0]),
     start: m.index,
     end: m.index + m[0].length
   }))
@@ -79,7 +109,7 @@ export function readNumbers(text, language) {
     const value = wordValue(token.word)
     if (value === undefined) return null
     const next = tokens[index + 1]
-    if (tens.test(token.word) && joined(token, next)) {
+    if ((tens.test(token.word) || teluguTens.includes(token.word)) && joined(token, next)) {
       const unit = wordValue(next.word)
       if (unit >= 1 && unit <= 9) return { value: value + unit, last: index + 1 }
     }
@@ -93,6 +123,9 @@ export function readNumbers(text, language) {
       part = { value: 150, last: i + 1 }
     } else if (total && tokens[i].start === total.indices[1][0]) {
       part = { value: Number(total[1]) + Number(total[2]), last: i + 2 }
+    } else if (word.endsWith('వందల') && part && joined(tokens[i], tokens[i + 1])) {
+      const remainder = small(i + 1)
+      if (remainder && remainder.value < 100) part = { value: part.value + remainder.value, last: remainder.last }
     } else if (word === 'one' && joined(tokens[i], tokens[i + 1]) && tens.test(tokens[i + 1].word)) {
       const remainder = small(i + 1)
       part = { value: 100 + remainder.value, last: remainder.last }

@@ -188,15 +188,18 @@ test('English commands, hints, corrections and number confirmations work offline
 
 test('switching a saved tutor reply uses its translation and sends the displayed prompt on the next turn', async t => {
   const english = 'How much does one more kilo cost?'
+  const telugu = 'ఇంకో కిలో ధర ఎంత?'
   const hindi = 'एक किलो और लेने पर कितने रुपये लगेंगे?'
   const requests = []
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     const request = JSON.parse(options.body)
     requests.push(request)
-    const en = request.language === 'en'
+    const translations = { hi: hindi, en: english, te: telugu }
+    const prompt = translations[request.language]
+    delete translations[request.language]
     return Response.json({
       ready: false, steps: [], answer: null,
-      prompt: en ? english : hindi, alternatePrompt: en ? hindi : english
+      prompt, translations
     })
   })
   const words = 'I worked out the price for two kilos'
@@ -205,10 +208,16 @@ test('switching a saved tutor reply uses its translation and sends the displayed
   assert.ok(validRun(saved))
   assert.equal(currentPrompt(saved, 'en'), english)
   assert.equal(currentPrompt(saved, 'hi'), hindi)
+  assert.equal(currentPrompt(saved, 'te'), telugu)
   assert.equal(requests.length, 1)
   const next = await takeTurn(saved, 'फिर एक किलो लिया', null, { language: 'hi' })
   assert.deepEqual(requests.map(r => r.language), ['en', 'hi'])
   assert.equal(requests[1].context.prompt, hindi)
   assert.deepEqual(requests[1].context.history, [words])
   assert.equal(currentPrompt(next, 'en'), english)
+  const third = await takeTurn(next, 'ఇంకో కిలో కలిపాను', null, { language: 'te' })
+  assert.equal(requests[2].context.prompt, telugu)
+  assert.equal(currentPrompt(third, 'hi'), hindi)
+  assert.equal(currentPrompt(third, 'en'), english)
+  assert.equal(currentPrompt(third, 'te'), telugu)
 })

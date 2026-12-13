@@ -19,7 +19,7 @@ async function invoke(speech, body = prompt, headers = {}, method = 'POST') {
   return response
 }
 
-test('Sarvam receives spoken maths and a server-selected bilingual voice, and returns uncached MP3', async () => {
+test('Sarvam receives spoken maths and a server-selected voice, and returns uncached MP3', async () => {
   const calls = []
   const speech = createSpeechMiddleware({ apiKey: 'secret', enabled: () => true, fetchImpl: async (url, options) => {
     calls.push({ url, key: options.headers['api-subscription-key'], ...JSON.parse(options.body) })
@@ -31,12 +31,13 @@ test('Sarvam receives spoken maths and a server-selected bilingual voice, and re
   assert.equal(res.headers['Cache-Control'], 'no-store')
   assert.equal(res.data.toString(), 'mp3')
   await invoke(speech, { language: 'en', text: 'What is 3 × 48?' })
-  assert.deepEqual(calls.map(c => c.language_code), ['hi-IN', 'en-IN'])
-  assert.deepEqual(calls.map(c => c.text), ['अड़तालीस जोड़ अड़तालीस कितना हुआ?', 'What is 3 times 48?'])
+  await invoke(speech, { language: 'te', text: '3 × 48 ఎంత?' })
+  assert.deepEqual(calls.map(c => c.language_code), ['hi-IN', 'en-IN', 'te-IN'])
+  assert.deepEqual(calls.map(c => c.text), ['अड़तालीस जोड़ अड़तालीस कितना हुआ?', 'What is 3 times 48?', 'మూడు సార్లు నలభై ఎనిమిది ఎంత?'])
   for (const call of calls) {
     assert.equal(call.key, 'secret')
     assert.equal(call.url, 'https://api.sarvam.ai/text-to-speech')
-    assert.equal(call.speaker, 'roopa_hi_companion')
+    assert.equal(call.speaker, call.language_code === 'te-IN' ? 'kavitha_te_conversation' : 'roopa_hi_companion')
     assert.equal(call.model, 'bulbul:v4-flash')
     assert.equal(call.output_audio_codec, 'mp3')
   }

@@ -1,3 +1,4 @@
+import { languageFor } from './languages.js'
 import { coachingStart, coachReply, allMethods as methods, approaches, nextQuestions } from './coaching.js'
 import { makeJourney } from './journeys.js'
 import { makeLesson, stories } from './lesson.js'
@@ -92,7 +93,7 @@ export function cloudBooks(data) {
     check(data.avatars.every(id => avatars.includes(id)))
   }
   return {
-    active: count(data.active, learnerCount - 1), language: data.language === 'en' ? 'en' : 'hi',
+    active: count(data.active, learnerCount - 1), language: languageFor(data.language),
     ...(data.names && { names: data.names }),
     ...(data.avatars && { avatars: data.avatars }),
     muted: !!data.muted, autoStop: data.autoStop !== false,

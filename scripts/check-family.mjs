@@ -47,7 +47,7 @@ try {
   await close(first)
   await first.locator('.sound-toggle').click()
   await toggleProfile(first)
-  await first.locator('.language-toggle').click()
+  await first.locator('.language-toggle').selectOption('en')
   await first.locator('.keyboard-start').click()
   await first.locator('.entry input').fill('48+48+48=144')
   await first.locator('.number-pad .primary').click()
@@ -75,7 +75,7 @@ try {
   id = (await get(first,cache)).id
   assert.ok(!JSON.stringify(await get(first,cache)).includes(password))
   const second = await phone()
-  await second.locator('.language-toggle').click()
+  await second.locator('.language-toggle').selectOption('en')
   const before = await get(second,guest)
   await toggleProfile(second)
   await family(second)

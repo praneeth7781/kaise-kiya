@@ -2,11 +2,11 @@
 
 <img src="public/mango-crate.webp" alt="A crate of mangoes from the lesson" width="150" align="right">
 
-Kaise Kiya? turns a child's spoken mental maths into written arithmetic. Use **English** or **हिन्दी** in the top bar to switch languages at any step. Hindi is the default. The language setting applies to all three profiles. Switching keeps the current exercise and the learner’s own words intact.
+Kaise Kiya? turns a child's spoken mental maths into written arithmetic. Choose **हिन्दी**, **English** or **తెలుగు** in the top bar to switch languages at any step. Hindi is the default. The language setting applies to all three profiles. Switching keeps the current exercise and the learner’s own words intact.
 
 On a phone, tap the speaker to hear the question, **Tap to explain** to start speaking, or the keyboard to write an answer. **Change story** offers multiplication at the mango stall, making change at the notebook shop, passengers getting on and off a bus, equal sharing at the sweet shop and multi-step cricket scores. Choose **My question** or **अपना सवाल** there to set a price of ₹11–99 and a quantity of 2–9 by voice or by hand.
 
-1. Explain the calculation in English, Hindi or Hinglish. For a recognised step such as doubling 48, the app invites the child to say the calculation before it shows the notation. Both “48 times two” and “48 plus 48” work. Choose **Show me the step** to see it instead. Tap any checked equation to hear it.
+1. Explain the calculation in English, Telugu, Hindi or Hinglish. For a recognised step such as doubling 48, the app invites the child to say the calculation before it shows the notation. Both “48 times two” and “48 plus 48” work. Choose **Show me the step** to see it instead. Tap any checked equation to hear it.
 2. Try a new problem with the same strategy. For ₹48 × 3, rounding leads to four groups of 40 minus the extra ones. Doubling leads to two pairs of 39. Both solve `4 × 39`.
 3. Solve a fresh problem. Give an answer and a method by voice or text. On the first story the learner builds one equation, then reconstructs the steps of their explanation in later stories and solo practice. Explicit equations count directly. Revealing a step counts as help. **Show my notebook** optionally compares a photo of the work with the explanation. A photo alone cannot finish the question.
 4. After completing a round, choose a method under **Teach Chiku**. Explain which of two calculations fits a different problem and why. In the rounding example for `5 × 49`, try “I counted one extra five times, so I need to subtract five.” A choice alone prompts a follow-up.
@@ -65,13 +65,13 @@ npm ci
 cp -n .env.example .env.local
 ```
 
-Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6.2-sol`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the reply in both languages. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
+Set `OPENAI_API_KEY` in `.env.local`. The default tutor, `gpt-6.2-sol`, interprets the transcript and earlier steps, calls a calculator to check the child's method, and writes the reply in all three languages. A replacement `OPENAI_MODEL` must support function calling and structured outputs. The key stays on the server.
 
 Web browsers use their speech service. The iPhone app uses Apple Speech when the native microphone bridge is installed. Both may use network recognition. Free-form turns send the transcript and recent lesson context to the tutor. The app does not send microphone recordings to its backend.
 
 ### Chiku’s voice
 
-Open [sarvam-voice in Vercel](https://vercel.com/praneeths-projects-ecf5e9b2/kaise-kiya/flag/sarvam-voice), choose **Production**, set the static value to **On** or **Off**, and save. This changes the voice for everyone in that environment without a redeploy. Learners only see mute. **Off** uses browser speech. **On** enables Roopa’s companion voice in Hindi and English. Visible tabs check on load, on return and every 30 seconds. The server also evaluates the flag before each paid request.
+Open [sarvam-voice in Vercel](https://vercel.com/praneeths-projects-ecf5e9b2/kaise-kiya/flag/sarvam-voice), choose **Production**, set the static value to **On** or **Off**, and save. This changes the voice for everyone in that environment without a redeploy. Learners only see mute. **Off** uses browser speech. **On** enables Roopa’s companion voice in Hindi and English and Kavitha’s conversation voice in Telugu. Visible tabs check on load, on return and every 30 seconds. The server also evaluates the flag before each paid request.
 
 Local Node, Vite and Docker runs default to browser speech. For local Sarvam testing, set `SARVAM_ENABLED=true` alongside the key before starting. The Vercel function uses the dashboard flag exclusively.
 
@@ -83,7 +83,7 @@ After a successful first online load and service worker installation, production
 npm run dev -- --host 127.0.0.1 --port 5184 --strictPort
 ```
 
-Tap **Start** or **शुरू करें** to hear the question, then tap the mic. Pause for about four seconds or tap again to finish. Try “Give me a hint”, “Teach me doubling” or “Next question”. In Hindi, try “हिंट दो”, “डबल करके सिखाओ” or “अगला सवाल”. Tap **Type answer** or **लिखकर बताएँ** to type. [Open the local app](http://127.0.0.1:5184/)
+Tap **Start**, **शुरू करें** or **మొదలుపెట్టు** to hear the question, then tap the mic. Pause for about four seconds or tap again to finish. Try “Give me a hint”, “Teach me doubling” or “Next question”. In Hindi, try “हिंट दो”, “डबल करके सिखाओ” or “अगला सवाल”. In Telugu, try “సూచన ఇవ్వు”, “రెట్టింపు చేయడం నేర్పు” or “తర్వాతి ప్రశ్న”. Tap **Type answer**, **लिखकर बताएँ** or **జవాబు రాయి** to type. Telugu digits work too, for example `౪౮+౪౮+౪౮=౧౪౪`. [Open the local app](http://127.0.0.1:5184/)
 
 ## Use Android Chrome
 

@@ -139,28 +139,32 @@ function PracticeHistory({ book, independent, rounds, mobile }) {
 
 function FamilyInsights({ book, next, start }) {
   const ui = useCopy()
-  const en = ui.language === 'en'
+  const { t } = ui
   const stats = practiceStats(book)
   const resume = book.saved
   return <details className="family-insights">
-    <summary>{en ? 'For parents · Practice notes' : 'माता-पिता के लिए · अभ्यास की झलक'}</summary>
+    <summary>{t('माता-पिता के लिए · अभ्यास की झलक', 'For parents · Practice notes', 'తల్లిదండ్రుల కోసం · సాధన వివరాలు')}</summary>
     {!stats.length ? <p>{ui.empty}</p> : <>
-      <p>{en ? 'Final questions solved without hints or revealed steps in the last ' + (book.history.length === 1 ? 'round.' : book.history.length + ' rounds.') :
-        'पिछले ' + book.history.length + ' अभ्यास में बिना मदद या कदम देखे हल किए गए आखिरी सवाल।'}</p>
+      <p>{t('पिछले ' + book.history.length + ' अभ्यास में बिना मदद या कदम देखे हल किए गए आखिरी सवाल।',
+        'Final questions solved without hints or revealed steps in the last ' + (book.history.length === 1 ? 'round.' : book.history.length + ' rounds.'),
+        `గత ${book.history.length} రౌండ్లలో సూచనలు తీసుకోకుండా, దశలు చూడకుండా పూర్తి చేసిన చివరి ప్రశ్నలు.`)}</p>
       {stats.map(({ item, independent, rounds, last, repeated, usage, pattern, cleanReturn }) => <div key={item}>
         <strong>{ui.skills[item]} · {independent}/{rounds}</strong>
         {Object.entries(usage).map(([id,n]) => <p key={id}>{ui.methods[id]} · {n}
-          {book.progress?.taught?.[id] && (en ? ' · Taught Chiku' : ' · चीकू को सिखाया')}</p>)}
-        {cleanReturn && <p>{en ? 'After a previous retry or hint, the latest final question took one try without help.' :
-          'पहले मदद या दोबारा कोशिश लगी। इस बार आखिरी सवाल पहली कोशिश में खुद हल किया।'}</p>}
-        {pattern && <p>{en ? 'Repeated difficulty · ' : 'बार-बार अटके · '}{pattern === 'round' ? ui.methods.round : pattern}</p>}
-        {!!repeated && <p>{en ? 'Needed another try or help in ' + repeated + (repeated === 1 ? ' round.' : ' rounds.') : repeated + ' बार मदद या दोबारा कोशिश की ज़रूरत पड़ी।'}</p>}
-        {last && <p>{en ? 'Revisit' : 'दोहराएँ'} · {last.expression} = {last.expected}
-          {en ? ' (answered ' + last.given + ')' : ' (जवाब था ' + last.given + ')'}</p>}
+          {book.progress?.taught?.[id] && t(' · चीकू को सिखाया', ' · Taught Chiku', ' · చీకూకి నేర్పారు')}</p>)}
+        {cleanReturn && <p>{t('पहले मदद या दोबारा कोशिश लगी। इस बार आखिरी सवाल पहली कोशिश में खुद हल किया।',
+          'After a previous retry or hint, the latest final question took one try without help.',
+          'గతంలో సహాయం లేదా మరో ప్రయత్నం అవసరమైంది. ఈసారి చివరి ప్రశ్నను మొదటి ప్రయత్నంలోనే సొంతంగా చేశారు.')}</p>}
+        {pattern && <p>{t('बार-बार अटके · ', 'Repeated difficulty · ', 'పదే పదే ఇబ్బంది పడినవి · ')}{pattern === 'round' ? ui.methods.round : pattern}</p>}
+        {!!repeated && <p>{t(repeated + ' बार मदद या दोबारा कोशिश की ज़रूरत पड़ी।',
+          'Needed another try or help in ' + repeated + (repeated === 1 ? ' round.' : ' rounds.'),
+          `${repeated} రౌండ్లలో మరో ప్రయత్నం లేదా సహాయం అవసరమైంది.`)}</p>}
+        {last && <p>{t('दोहराएँ', 'Revisit', 'మళ్లీ చూడండి')} · {last.expression} = {last.expected}
+          {t(' (जवाब था ' + last.given + ')', ' (answered ' + last.given + ')', ` (ఇచ్చిన జవాబు ${last.given})`)}</p>}
       </div>)}
       <p>{resume ? ui.stories[resume.story.item].title : suggestion(next, ui)}</p>
-      <button className="listen-link" onClick={() => start(next.story)}>{resume ? (en ? 'Resume' : 'जारी रखें') :
-        (en ? 'Practise · ' : 'अभ्यास करें · ') + ui.stories[next.story.item].title} <ArrowRight size={16}/></button>
+      <button className="listen-link" onClick={() => start(next.story)}>{resume ? t('जारी रखें', 'Resume', 'కొనసాగించండి') :
+        t('अभ्यास करें · ', 'Practise · ', 'సాధన · ') + ui.stories[next.story.item].title} <ArrowRight size={16}/></button>
     </>}
   </details>
 }

@@ -1,3 +1,4 @@
+import { translator } from './languages.js'
 import { calculate } from '../server/calculator.js'
 import { readNumbers } from './numbers.js'
 import { identifyMethod } from './coaching.js'
@@ -7,11 +8,12 @@ export function readLine(text, language) {
   for (const number of readNumbers(line, language).reverse()) {
     line = line.slice(0, number.start) + number.value + line.slice(number.end)
   }
-  return line.replace(/\b(times|multiplied by|into|guna|x)\b|(?<=\d)x(?=\d)|गुणा|गुना|इंटू|बार|\*/gu, '×')
-    .replace(/\b(divided by|divide by|over)\b|भाग|बटा|\//gu, '÷')
-    .replace(/\b(plus|jod|jodo)\b|प्लस|जोड़ो?|जोड़ो?|जमा/gu, '+')
-    .replace(/\b(minus|ghata)\b|घटा|माइनस|-/gu, '−')
-    .replace(/\b(equals?|is|barabar|makes)\b|बराबर|हुए|हुआ/gu, '=')
+  return line.replace(/\b(times|multiplied by|into|guna|x)\b|(?<=\d)x(?=\d)|సార్లు|గుణించగా|ఇంటూ|గుణా|గుణకారం|गुणा|गुना|इंटू|बार|\*/gu, '×')
+    .replace(/\b(divided by|divide by|over)\b|భాగించగా|భాగహారం|డివైడెడ్ బై|బై|भाग|बटा|\//gu, '÷')
+    .replace(/\b(plus|jod|jodo)\b|ప్లస్|కలిపితే|కూడిక|प्लस|जोड़ो?|जोड़ो?|जमा/gu, '+')
+    .replace(/\b(minus|ghata)\b|మైనస్|తీసివేత|తీసేస్తే|घटा|माइनस|-/gu, '−')
+    .replace(/\b(equals?|is|barabar|makes)\b|సమానం|ఈక్వల్స్|అంటే|మొత్తం|बराबर|हुए|हुआ/gu, '=')
+    .replaceAll('బదులు', '→')
     .replace(/\s+/g, '')
 }
 
@@ -38,7 +40,7 @@ function choices(expression) {
 export function inviteNotation(run, previousRounds = 0) {
   const { session, story } = run
   if (!['story','solo'].includes(run.phase) || !session.ready || run.coach || run.notation ||
-      session.history.every(text => /^[0-9०-९\s=×xX+*÷/()−;,-]+$/.test(text))) return run
+      session.history.every(text => /^[0-9०-९౦-౯\s=×xX+*÷/()−;,-]+$/.test(text))) return run
   const lesson = run.phase === 'solo' ? run.solo : story
   const method = identifyMethod(session.steps, lesson)
   const tasks = session.steps.filter(row => row.status === 'verified').map(row => {
@@ -56,15 +58,16 @@ export function inviteNotation(run, previousRounds = 0) {
 
 export function notationPrompt(task, language) {
   const { feedback, expression, index, tasks, method } = task
-  const en = language === 'en'
-  if (feedback === 'unclear') return en ? 'I missed a number. Say the calculation again?' : 'एक नंबर सुनाई नहीं दिया। फिर बोलो।'
-  if (feedback === 'result') return en ? 'That expression fits. Check the result.' : 'तरीका सही है। जवाब फिर से जाँचो।'
-  if (feedback) return en ? 'Say the numbers and the maths sign in that step.' : 'इस कदम के नंबर और बीच का निशान बोलो।'
+  const t = translator(language)
+  if (feedback === 'unclear') return t('एक नंबर सुनाई नहीं दिया। फिर बोलो।', 'I missed a number. Say the calculation again?', 'ఒక సంఖ్య వినిపించలేదు. లెక్క మళ్లీ చెబుతావా?')
+  if (feedback === 'result') return t('तरीका सही है। जवाब फिर से जाँचो।', 'That expression fits. Check the result.', 'లెక్క సరిగానే రాశావు. జవాబు మళ్లీ చూడు.')
+  if (feedback) return t('इस कदम के नंबर और बीच का निशान बोलो।', 'Say the numbers and the maths sign in that step.', 'ఆ దశలోని సంఖ్యలు, వాటి మధ్య గుర్తు చెప్పు.')
   const intro = method === 'double' && !index && expression?.endsWith(' × 2') ?
-    (en ? 'You doubled ' + expression.split(' ')[0] + '. ' : 'तुमने ' + expression.split(' ')[0] + ' को डबल किया। ') : ''
-  const step = tasks?.length > 1 ? (en ? 'Step ' : 'कदम ') + (index + 1) + '. ' : ''
-  return step + intro + (en ? 'How would you write that step? Say the numbers and the maths sign.' :
-    'कॉपी में ये कैसे लिखोगे? नंबर और बीच का निशान बोलो।')
+    t('तुमने ' + expression.split(' ')[0] + ' को डबल किया। ', 'You doubled ' + expression.split(' ')[0] + '. ', expression.split(' ')[0] + 'ని రెట్టింపు చేశావు. ') : ''
+  const step = tasks?.length > 1 ? t('कदम ', 'Step ', 'దశ ') + (index + 1) + '. ' : ''
+  return step + intro + t('कॉपी में ये कैसे लिखोगे? नंबर और बीच का निशान बोलो।',
+    'How would you write that step? Say the numbers and the maths sign.',
+    'నోట్‌బుక్‌లో ఈ దశను ఎలా రాస్తావు? సంఖ్యలు, వాటి మధ్య గుర్తు చెప్పు.')
 }
 
 export function notationTurn(run, text, details, language, reveal = false) {

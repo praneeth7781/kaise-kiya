@@ -1,3 +1,4 @@
+import { isLanguage } from '../src/languages.js'
 import { spokenEquation } from '../src/coaching.js'
 import { readJson, reply, checkJsonPost } from './http.js'
 
@@ -10,7 +11,7 @@ export async function renderSpeech(text, language, apiKey, signal, fetchImpl = f
       text: spokenEquation(text, language),
       language_code: language + '-IN',
       model: 'bulbul:v4-flash',
-      speaker: 'roopa_hi_companion',
+      speaker: language === 'te' ? 'kavitha_te_conversation' : 'roopa_hi_companion',
       pitch: 0.12,
       pace: 0.95,
       speech_sample_rate: 24000,
@@ -51,7 +52,7 @@ export function createSpeechMiddleware({ apiKey, enabled = () => false, fetchImp
       return fail(error.status === 413 ? 413 : 400, 'invalid_request')
     }
     const { language, text } = body || {}
-    if (!['en', 'hi'].includes(language) || typeof text !== 'string' || !text.trim() || text.length > 500)
+    if (!isLanguage(language) || typeof text !== 'string' || !text.trim() || text.length > 500)
       return fail(400, 'invalid_request')
 
     if (!(await active())) return fail(403, 'disabled')

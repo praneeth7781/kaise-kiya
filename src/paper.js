@@ -1,7 +1,7 @@
 import { calculate } from '../server/calculator.js'
 import { formula, journeyPlan, paths } from './journeys.js'
 import { product } from './lesson.js'
-import { readNumbers } from './numbers.js'
+import { normalizeDigits, readNumbers } from './numbers.js'
 
 export async function extractLines(task, body, signal) {
   const response = await fetch('/api/interpret', {
@@ -58,7 +58,7 @@ export function checkPaper(text, lesson, session) {
   const proofs = []
   let total
   for (const [i, line] of lines.entries()) {
-    const match = line.trim().replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c))
+    const match = normalizeDigits(line.trim())
       .replace(/[xX]/g, '×').match(/^([0-9()+*×÷/ −-]+)=\s*(\d+)$/)
     if (!match) return { status: 'unclear', index: i + 1 }
     let proof

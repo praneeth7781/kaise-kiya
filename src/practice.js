@@ -1,3 +1,4 @@
+import { translator } from './languages.js'
 import { identifyMethod, allMethods, approaches, coachingStart, coachPrompt, coachReply, nextQuestions } from './coaching.js'
 import { createSession, hearingPrompt, respond } from './reasoning.js'
 import { localFeedback, localTurn } from './localTurn.js'
@@ -23,15 +24,18 @@ export function activeLesson(run) {
 export function currentPrompt(run, language = 'hi') {
   const { session, coach } = run
   const lesson = activeLesson(run)
-  const en = language === 'en'
+  const t = translator(language)
   if (run.notation?.pending) return notationPrompt(run.notation, language)
-  if (run.pendingNumber) return en ? 'I missed that number. Please say just the number again.' : 'आवाज़ साफ़ नहीं आई। बस वो संख्या दोबारा बोलो।'
+  if (run.pendingNumber) return t('आवाज़ साफ़ नहीं आई। बस वो संख्या दोबारा बोलो।',
+    'I missed that number. Please say just the number again.',
+    'ఆ సంఖ్య సరిగా వినిపించలేదు. ఆ సంఖ్య మాత్రమే మళ్లీ చెప్పు.')
   if (coach) return coachPrompt(lesson, coach, run.attempts[0], language)
   if (session.hearing) return hearingPrompt(session.hearing, language)
   if (!session.history.length) return questionFor(lesson, language)
-  const hint = session.showHint ? (en ? 'Look at your last step. ' : 'अपने आखिरी कदम को देखो। ') : ''
-  if (!en) return hint + session.prompt
+  const hint = session.showHint ? t('अपने आखिरी कदम को देखो। ', 'Look at your last step. ', 'చివరగా చేసిన లెక్క చూడు. ') : ''
+  if (language === 'hi') return hint + session.prompt
   if (session.localChecks) return hint + localFeedback(lesson, session, language)
+  if (language === 'te') return hint + (session.promptTe || (session.ready ? 'నీ పద్ధతి సరైనదే.' : 'లెక్క ఎలా చేశావో చెబుతావా?'))
   return hint + (session.promptEn || (session.ready ? 'Your method checks out.' : 'Can you explain how you worked that out?'))
 }
 
@@ -127,7 +131,7 @@ export async function takeTurn(run, text, details, options) {
       : /^\d+ × \d+ =/.test(last.equation) && last.equation.split('=')[0].match(/\d+/g).map(Number).includes(lesson.rate))
     if (direct || ((lesson.item === 'practice' || verified.length < 2) && session.answer?.value !== product(lesson) && last?.statedResult !== product(lesson))) {
       return { ...run, session: { ...createSession(), history: session.history, lastUtterance: text, awaitingMethod: true,
-        answer: session.answer, prompt: 'तरीका और आखिरी जवाब दोनों बताओ।', promptEn: 'Tell me how you worked it out and what you got.' } }
+        answer: session.answer, prompt: 'तरीका और आखिरी जवाब दोनों बताओ।', promptEn: 'Tell me how you worked it out and what you got.', promptTe: 'లెక్క ఎలా చేశావో, జవాబు ఎంత వచ్చిందో చెప్పు.' } }
     }
   }
   const next = { ...run, session, coach: null, pendingNumber: false }
@@ -157,7 +161,7 @@ export function validRun(run) {
       run.attempts.length !== phases.indexOf(run.phase) || !run.session ||
       !Array.isArray(run.session.steps) || !run.session.steps.every(isStep) ||
       !Array.isArray(run.session.history) || typeof run.session.prompt !== 'string' ||
-      (run.session.promptEn != null && typeof run.session.promptEn !== 'string')) return false
+      [run.session.promptEn, run.session.promptTe].some(prompt => prompt != null && typeof prompt !== 'string')) return false
   if (run.coach && (!Object.hasOwn(allMethods, run.coach.method) || !Array.isArray(run.coach.rows) ||
     !Array.isArray(run.coach.plan) || run.coach.index !== run.coach.rows.length ||
     run.coach.index > run.coach.plan.length)) return false

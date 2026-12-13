@@ -28,10 +28,22 @@ export function makeLesson(item, rate, quantity) {
   return { item, rate, quantity, question: questions[item] }
 }
 
+export function teluguPrice(item, price) {
+  return { mangoes: 'కిలో మామిడిపండ్ల ధర', notebooks: 'ఒక నోట్‌బుక్ ధర', tickets: 'ఒక బస్సు టికెట్ ధర' }[item] + ' ' + price + '.'
+}
+
+export function teluguCost(item, count) {
+  const units = { mangoes: 'కిలోల మామిడిపండ్లకు', notebooks: 'నోట్‌బుక్కులకు', tickets: 'టికెట్లకు' }
+  return `${count} ${units[item]} ఎంత చెల్లించాలి?`
+}
+
 export function questionFor(lesson, language) {
   if (lesson.kind) return journeyText(lesson, language)
-  if (language !== 'en') return lesson.question
   const { item, rate, quantity = lesson.kilograms } = lesson
+  if (language === 'te') return item === 'practice'
+    ? `${quantity} సార్లు ${rate}. కాగితంపై లెక్క చేసి, జవాబు ఎలా వచ్చిందో చెప్పు.`
+    : teluguPrice(item, rate + ' రూపాయలు') + ' ' + teluguCost(item, quantity)
+  if (language !== 'en') return lesson.question
   return {
     mangoes: `Mangoes cost ${rate} rupees a kilo. How much do ${quantity} kilos of mangoes cost?`,
     notebooks: `One notebook costs ${rate} rupees. How much do ${quantity} notebooks cost?`,

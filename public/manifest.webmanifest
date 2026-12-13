@@ -3,7 +3,7 @@
   "name": "Kaise Kiya?",
   "short_name": "Kaise Kiya?",
   "lang": "hi-IN",
-  "description": "चीकू के साथ हिंदी या अंग्रेज़ी में बोलकर गणित का अभ्यास करो।",
+  "description": "चीकू के साथ हिंदी, अंग्रेज़ी या तेलुगु में बोलकर गणित का अभ्यास करो।",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

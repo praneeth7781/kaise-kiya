@@ -8,6 +8,9 @@ import {
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource-variable/noto-sans-devanagari/wght.css'
+import '@fontsource-variable/noto-sans-telugu/wght.css'
+import { languages, languageFor } from './languages.js'
+import { normalizeDigits } from './numbers.js'
 import { makeLesson, questionFor } from './lesson.js'
 import { createVoice, watchVoiceMode } from './voice.js'
 import { journeyAt } from './journeys.js'
@@ -17,7 +20,7 @@ import {
   startRun, takeTurn, visibleRows
 } from './practice.js'
 import { useFamily } from './useFamily.js'
-import { FamilyPanel, familyTitle } from './Family.jsx'
+import { FamilyPanel } from './Family.jsx'
 import { avatarFor, recommendation, recordRun, recordTeaching, spokenStory, suggestion } from './workbook.js'
 import { Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Avatar, AvatarPicker, LearnerNames, Profile } from './Profile.jsx'
@@ -126,7 +129,7 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
       {install && <button className="listen-link install-app" onClick={install}><Download size={17} />{ui.install}</button>}
       <MethodBook book={book} teach={teach} />
       <button className="listen-link parent-login" onClick={parent}>
-        {signedIn ? familyTitle(ui.language) : ui.language === 'en' ? 'Parent sign in' : 'माता-पिता साइन इन करें'}
+        {signedIn ? ui.familyTitle : ui.parentLogin}
       </button>
     </div>
   </section>
@@ -157,8 +160,7 @@ function App() {
 function Practice({ family }) {
   const mobile = useSyncExternalStore(watchPhone, () => phone.matches)
   const { data, setData, online, storageError } = family
-  const language = data.language === 'en' ? 'en' : 'hi'
-  const otherLanguage = language === 'hi' ? 'en' : 'hi'
+  const language = languageFor(data.language)
   const ui = copy[language]
   const book = data.books[data.active]
   const name = data.names?.[data.active]
@@ -293,7 +295,7 @@ function Practice({ family }) {
     if (data.muted) setData(value => ({ ...value, muted: false }))
     setReading(index)
     const text = [row.correctionQuote || row.quote, row.equation]
-      .map(part => spokenEquation(part, language)).join(language === 'en' ? '. ' : '। ')
+      .map(part => spokenEquation(part, language)).join(language === 'hi' ? '। ' : '. ')
     voice.current.speak(text, 'notebook', () => all ? readStep(index + 1, true) : setReading(-1))
   }
 
@@ -456,7 +458,7 @@ function Practice({ family }) {
       return say(teachingPrompt(next, language), 'tutor')
     }
     if (dialog || profile || !run) return
-    if (teachMethod && /^(teach (chiku|cheeku)|चीकू को सिखा[ओऊएँ]*)[.!।]?$/iu.test(text)) return teach(teachMethod)
+    if (teachMethod && /^(చీక[ుూ]కి నేర్పు|teach (chiku|cheeku)|चीकू को सिखा[ओऊएँ]*)[.!।]?$/iu.test(text)) return teach(teachMethod)
     if (command === 'repeat') return say(prompt, replayKind, true)
     if (command === 'question') return say(question, 'fixed', true)
     if (!command && !details?.uncertainNumbers?.length && !run.coach && paper.current?.correct(text)) {
@@ -464,7 +466,7 @@ function Practice({ family }) {
       return
     }
     if (translating) {
-      const reveal = command === 'next' || /^(show me|show the step|दिखाओ|बताओ|दिखा दो)[.!।]?$/iu.test(text)
+      const reveal = command === 'next' || /^(show me|show the step|రాసి చూపించు|చూపించు|दिखाओ|बताओ|दिखा दो)[.!।]?$/iu.test(text)
       return apply(notationTurn(run, text, details, language, reveal))
     }
     if (command === 'next' && (done || ready)) return advance()
@@ -514,6 +516,10 @@ function Practice({ family }) {
   }
 
   const customLesson = custom && makeLesson(custom.item, Number(custom.rate), Number(custom.quantity))
+  function changeNumber(key, value) {
+    const digits = normalizeDigits(value)
+    if (/^\d*$/.test(digits)) setCustom({ ...custom, [key]: digits })
+  }
   const canHelp = !ready && !translating && !run?.session.hearing && !run?.pendingNumber
   const lastTurn = run?.session.lastUtterance
   const alreadyShown = run?.coach && (lastTurn === run.coach.rows.at(-1)?.quote || lastTurn === run.coach.wrong?.toString())
@@ -548,14 +554,18 @@ function Practice({ family }) {
       {mobile && inLesson && <button className="lesson-title" disabled={busy || listening}
         onClick={() => showDialog('guide')}>{ui.phaseTitles[at]}<ChevronDown size={16} /></button>}
       <div className="settings">
-        <button className="language-toggle" lang={otherLanguage} disabled={busy}
-          onClick={() => {
-            if (listening && interim) setDraft(interim)
-            stopAudio()
-            setData(value => ({ ...value, language: otherLanguage }))
-          }}>
-          <Languages size={18} aria-hidden />{language === 'hi' ? 'English' : 'हिन्दी'}
-        </button>
+        <label className="language-picker">
+          <Languages size={18} aria-hidden />
+          <select className="language-toggle" aria-label={ui.languageLabel} value={language} disabled={busy}
+            onChange={event => {
+              const selected = event.target.value
+              if (listening && interim) setDraft(interim)
+              stopAudio()
+              setData(value => ({ ...value, language: selected }))
+            }}>
+            {Object.entries(languages).map(([code, name]) => <option key={code} lang={code} value={code}>{name}</option>)}
+          </select>
+        </label>
         {(!mobile || run || profile) && <button className="sound-toggle" aria-label={data.muted ? ui.soundOn : ui.soundOff} aria-pressed={!data.muted}
           onClick={() => {
             if (!data.muted) {
@@ -576,7 +586,7 @@ function Practice({ family }) {
       {!online && <p className="error">{ui.offline}</p>}
       {family.id && ['expired','conflict','failed'].includes(family.status) &&
         <button className="error" disabled={busy} onClick={() => showDialog('family')}>
-          {language === 'en' ? 'Sync paused · Review family profiles' : 'सिंक रुका है · परिवार की प्रोफ़ाइल देखें'}
+          {ui.syncPaused}
         </button>}
       {profile && <Profile family={family} mobile={mobile} notebook={notebook} install={installApp}
         switchBook={selectBook} open={showDialog} choose={goHome} start={startFromProfile}
@@ -665,7 +675,7 @@ function Practice({ family }) {
       </div>
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
-    {dialog && <Dialog title={{ guide: ui.progressLabel, stories: ui.changeStory, custom: ui.customTitle, avatar: ui.chooseAvatar, family: familyTitle(language), methods: ui.methodTitle, teach: ui.teach,
+    {dialog && <Dialog title={{ guide: ui.progressLabel, stories: ui.changeStory, custom: ui.customTitle, avatar: ui.chooseAvatar, family: ui.familyTitle, methods: ui.methodTitle, teach: ui.teach,
       iosInstall: ui.install, browserInstall: ui.install, names: ui.editNames,
       erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
       close={() => { if (family.status !== 'busy') showDialog(null) }}>
@@ -698,8 +708,8 @@ function Practice({ family }) {
           <label>{ui.item}<select value={custom.item} onChange={e => setCustom({ ...custom, item: e.target.value })}>
             {Object.entries(ui.stories).filter(([, props]) => props.unit).map(([item, props]) => <option key={item} value={item}>{props.title}</option>)}
           </select></label>
-          <label>{ui.price}<input type="number" min="11" max="99" value={custom.rate} onChange={e => setCustom({ ...custom, rate: e.target.value })} /></label>
-          <label>{ui.quantity}<input type="number" min="2" max="9" value={custom.quantity} onChange={e => setCustom({ ...custom, quantity: e.target.value })} /></label>
+          <label>{ui.price}<input inputMode="numeric" maxLength={2} value={custom.rate} onChange={e => changeNumber('rate', e.target.value)} /></label>
+          <label>{ui.quantity}<input inputMode="numeric" maxLength={1} value={custom.quantity} onChange={e => changeNumber('quantity', e.target.value)} /></label>
         </div>
         <p className="sample">{customLesson ? questionFor(customLesson, language) : ui.range}</p>
         <button className="button primary" disabled={!customLesson || listening}
@@ -712,7 +722,7 @@ function Practice({ family }) {
       </>}
       {['erase', 'replace', 'restart'].includes(dialog) && <>
         <p>{dialog === 'erase' ? (family.id
-          ? (language === 'en' ? 'Syncing will erase this child’s practice on every device.' : 'सिंक करने पर इस बच्चे का अभ्यास सभी डिवाइस से मिट जाएगा।')
+          ? ui.eraseSynced
           : ui.eraseBody) :
           dialog === 'replace' ? ui.replaceBody : ui.restartBody}</p>
         <div className="actions">

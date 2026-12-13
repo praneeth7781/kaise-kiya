@@ -1,5 +1,6 @@
+import { translator } from './languages.js'
 import { paths, journeyPlan, journeyAt, journeyMethod, journeyLabels, formula } from './journeys.js'
-import { hindiNumber as say, readNumbers } from './numbers.js'
+import { hindiNumber as say, readNumbers, teluguNumber, normalizeDigits } from './numbers.js'
 import { makeLesson, product } from './lesson.js'
 
 export const methods = {
@@ -11,6 +12,12 @@ export const methods = {
 }
 
 export const allMethods = { ...methods, ...journeyLabels('hi') }
+
+export const teluguMethods = {
+  ...journeyLabels('te'),
+  round: 'తర్వాతి పదికి పెంచు', double: 'రెట్టింపు చేయి', split: 'పదులు, ఒకట్లు విడదీయి',
+  add: 'మళ్లీ మళ్లీ కలుపు', groups: 'సమాన గుంపులుగా చెయ్యి'
+}
 
 export function approaches(lesson) {
   if (lesson.kind) return paths[lesson.kind].methods
@@ -61,7 +68,7 @@ function step(expression, value, prompt, hint) {
 
 // Every prompt has a numeric checkpoint. The next operation stays hidden until that checkpoint is met.
 export function planFor(lesson, method, language = 'hi') {
-  const en = language === 'en'
+  const t = translator(language)
   if (lesson.kind) return journeyPlan(lesson, method, language)
   const { rate: n, quantity: q } = lesson
   const total = product(lesson)
@@ -72,31 +79,39 @@ export function planFor(lesson, method, language = 'hi') {
     const extra = up - n
     return [
       step(n + ' →', up,
-        en ? `What’s the next multiple of ten after ${n}?` : say(n) + ' को बढ़ाकर पास का कौन सा आसान नंबर लें?',
-        en ? `Count ten more from ${tens}.` : say(tens) + ' के बाद दस और गिनो।'),
+        t(say(n) + ' को बढ़ाकर पास का कौन सा आसान नंबर लें?', `What’s the next multiple of ten after ${n}?`, `${n} తర్వాత వచ్చే పది గుణిజం ఏది?`),
+        t(say(tens) + ' के बाद दस और गिनो।', `Count ten more from ${tens}.`, `${tens} నుంచి ఇంకో పది లెక్కించు.`)),
       step(q + ' × ' + up, q * up,
-        en ? `What is ${q} times ${up}?` : times + say(up) + ' कितने हुए?',
-        en ? `Multiply ${up / 10} by ${q}, then put a zero at the end.` : say(up / 10) + ' को ' + say(q) + ' से गुणा करके आखिर में एक शून्य लगाओ।'),
+        t(times + say(up) + ' कितने हुए?', `What is ${q} times ${up}?`, `${q} సార్లు ${up} ఎంత?`),
+        t(say(up / 10) + ' को ' + say(q) + ' से गुणा करके आखिर में एक शून्य लगाओ।',
+          `Multiply ${up / 10} by ${q}, then put a zero at the end.`,
+          `${up / 10}ని ${q}తో గుణించి చివర సున్నా పెట్టు.`)),
       step(q + ' × ' + extra, q * extra,
-        en ? `We counted ${extra} extra in each group. How many extra did we count altogether?` : 'हर बार ' + say(extra) + ' ज़्यादा गिने। कुल कितने ज़्यादा हुए?',
-        en ? `Add ${q} lots of ${extra}.` : say(extra) + ' को ' + say(q) + ' बार जोड़कर देखो।'),
+        t('हर बार ' + say(extra) + ' ज़्यादा गिने। कुल कितने ज़्यादा हुए?',
+          `We counted ${extra} extra in each group. How many extra did we count altogether?`,
+          `ప్రతి గుంపులో ${extra} ఎక్కువ లెక్కించాం. మొత్తం ఎంత ఎక్కువ లెక్కించాం?`),
+        t(say(extra) + ' को ' + say(q) + ' बार जोड़कर देखो।', `Add ${q} lots of ${extra}.`, `${extra}ని ${q} సార్లు కలుపు.`)),
       step(q * up + ' − ' + q * extra, total,
-        en ? 'Take away the extra amount. How much is left?' : 'अब जो ज़्यादा गिने थे वो हटा दो। कितने बचे?',
-        en ? `Subtract ${q * extra} from ${q * up}.` : say(q * up) + ' में से ' + say(q * extra) + ' घटाओ।')
+        t('अब जो ज़्यादा गिने थे वो हटा दो। कितने बचे?', 'Take away the extra amount. How much is left?', 'ఎక్కువ లెక్కించినంత తీసేయి. ఎంత మిగిలింది?'),
+        t(say(q * up) + ' में से ' + say(q * extra) + ' घटाओ।', `Subtract ${q * extra} from ${q * up}.`, `${q * up} నుంచి ${q * extra} తీసేయి.`))
     ]
   }
   if (method === 'split' && n !== tens) {
     const ones = n - tens
     return [
       step(q + ' × ' + tens, q * tens,
-        en ? `Split ${n} into ${tens} and ${ones}. What is ${q} times ${tens}?` : say(n) + ' को ' + say(tens) + ' और ' + say(ones) + ' में बाँट लो। ' + times + say(tens) + ' कितने हुए?',
-        en ? `Multiply ${tens / 10} by ${q}, then put a zero at the end.` : say(tens / 10) + ' का पहाड़ा बोलकर आखिर में एक शून्य लगाओ।'),
+        t(say(n) + ' को ' + say(tens) + ' और ' + say(ones) + ' में बाँट लो। ' + times + say(tens) + ' कितने हुए?',
+          `Split ${n} into ${tens} and ${ones}. What is ${q} times ${tens}?`,
+          `${n}ని ${tens}, ${ones}గా విడదీయి. ${q} సార్లు ${tens} ఎంత?`),
+        t(say(tens / 10) + ' का पहाड़ा बोलकर आखिर में एक शून्य लगाओ।',
+          `Multiply ${tens / 10} by ${q}, then put a zero at the end.`,
+          `${tens / 10}ని ${q}తో గుణించి చివర సున్నా పెట్టు.`)),
       step(q + ' × ' + ones, q * ones,
-        en ? `Now what is ${q} times ${ones}?` : 'अब ' + times + say(ones) + ' कितने हुए?',
-        en ? `Add ${q} lots of ${ones}.` : say(ones) + ' को ' + say(q) + ' बार जोड़ो।'),
+        t('अब ' + times + say(ones) + ' कितने हुए?', `Now what is ${q} times ${ones}?`, `ఇప్పుడు ${q} సార్లు ${ones} ఎంత?`),
+        t(say(ones) + ' को ' + say(q) + ' बार जोड़ो।', `Add ${q} lots of ${ones}.`, `${ones}ని ${q} సార్లు కలుపు.`)),
       step(q * tens + ' + ' + q * ones, total,
-        en ? 'What do you get when you add the two parts?' : 'दोनों को मिलाओ तो कितना हुआ?',
-        en ? `Add ${q * tens} and ${q * ones}.` : say(q * tens) + ' में ' + say(q * ones) + ' जोड़कर देखो।')
+        t('दोनों को मिलाओ तो कितना हुआ?', 'What do you get when you add the two parts?', 'రెండు భాగాలు కలిపితే ఎంత?'),
+        t(say(q * tens) + ' में ' + say(q * ones) + ' जोड़कर देखो।', `Add ${q * tens} and ${q * ones}.`, `${q * tens}కి ${q * ones} కలుపు.`))
     ]
   }
   const plan = []
@@ -106,11 +121,11 @@ export function planFor(lesson, method, language = 'hi') {
     const part = double ? groups * n : n
     const subtotal = n * groups
     const question = double
-      ? (en ? `What is double ${subtotal}?` : say(subtotal) + ' का डबल कितना हुआ?')
-      : (en ? `Add ${n} to ${subtotal}. What do you get?` : say(subtotal) + ' में ' + say(n) + ' और जोड़ो। कितने हुए?')
+      ? t(say(subtotal) + ' का डबल कितना हुआ?', `What is double ${subtotal}?`, `${subtotal}ని రెట్టింపు చేస్తే ఎంత?`)
+      : t(say(subtotal) + ' में ' + say(n) + ' और जोड़ो। कितने हुए?', `Add ${n} to ${subtotal}. What do you get?`, `${subtotal}కి ${n} కలిపితే ఎంత?`)
     const hint = double
-      ? (en ? `Add ${subtotal} to itself.` : say(subtotal) + ' को उसी में एक बार और जोड़ो।')
-      : (en ? 'Add the tens first, then the ones.' : 'पहले दहाइयाँ जोड़ो, फिर इकाइयाँ।')
+      ? t(say(subtotal) + ' को उसी में एक बार और जोड़ो।', `Add ${subtotal} to itself.`, `${subtotal}కి మళ్లీ ${subtotal} కలుపు.`)
+      : t('पहले दहाइयाँ जोड़ो, फिर इकाइयाँ।', 'Add the tens first, then the ones.', 'ముందు పదులు, తర్వాత ఒకట్లు కలుపు.')
     plan.push(step(subtotal + ' + ' + part, subtotal + part, question, hint))
     groups += double ? groups : 1
   }
@@ -121,28 +136,34 @@ export function coachingStart(lesson, method, previous) {
   return { method, plan: planFor(lesson, method), index: 0, mode: previous ? 'intro' : 'step', rows: [] }
 }
 
-export function coachPrompt(lesson, coach, previous, language) {
+export function coachPrompt(lesson, coach, previous, language = 'hi') {
   const { method, index, mode } = coach
-  const en = language === 'en'
-  if (!mode && !en && coach.prompt) return coach.prompt
-  const current = (en ? planFor(lesson, method, language) : coach.plan)[index]
+  const t = translator(language)
+  if (!mode && language === 'hi' && coach.prompt) return coach.prompt
+  const current = (language === 'hi' ? coach.plan : planFor(lesson, method, language))[index]
   if (!current) {
     const value = product(lesson)
-    return en ? `Yes, it’s ${value}. You’ve finished all the steps!` : 'हाँ, ' + say(value) + ' हुए। तुमने सारे कदम पूरे कर लिए।'
+    return t('हाँ, ' + say(value) + ' हुए। तुमने सारे कदम पूरे कर लिए।', `Yes, it’s ${value}. You’ve finished all the steps!`, `అవును, ${value}. అన్ని దశలూ పూర్తి చేశావు!`)
   }
   if (mode === 'hint' || coach.wrong != null) return current.hint + ' ' + current.prompt
-  if (mode === 'number') return (en ? 'Just give the answer for this step. ' : 'बस इस कदम का जवाब बोलो। ') + current.prompt
+  if (mode === 'number') return t('बस इस कदम का जवाब बोलो। ', 'Just give the answer for this step. ', 'ఈ దశకు జవాబు మాత్రమే చెప్పు. ') + current.prompt
   if (mode !== 'intro' || !previous) return current.prompt
   if (lesson.kind) {
     const title = journeyLabels(language)[method]
     const maths = spokenEquation(formula(lesson), language)
-    return en ? maths + '. Use your method again. ' + title + '. ' + current.prompt :
-      maths + '। पहले वाला तरीका आज़माओ। ' + title + '। ' + current.prompt
+    return maths + t('। पहले वाला तरीका आज़माओ। ', '. Use your method again. ', '. గత పద్ధతి మళ్లీ వాడు. ') +
+      title + (language === 'hi' ? '। ' : '. ') + current.prompt
   }
   const old = previous.lesson.rate
   const rounded = previous.equations.flatMap(eq => eq.split('=')[0].match(/\d+/g) || []).map(Number)
     .find(value => value > old && value % 10 === 0 && value - old < 10)
-  const intro = en ? {
+  const intro = language === 'te' ? {
+    round: rounded ? `కిందటిసారి ${old}ని ${rounded}కి పెంచావు.` : 'కిందటిసారి తేలికైన సంఖ్యతో మొదలుపెట్టావు.',
+    double: 'కిందటిసారి రెట్టింపు చేశావు. ఇప్పుడూ అలాగే చెయ్యి.',
+    split: `కిందటిసారి ${old}ని పదులు, ఒకట్లుగా విడదీశావు.`,
+    add: 'కిందటిసారి మళ్లీ మళ్లీ కలిపావు. ఇప్పుడూ అలాగే చెయ్యి.',
+    groups: 'ఈసారి సమాన గుంపులను కలుపుదాం.'
+  } : language === 'en' ? {
     round: rounded ? `Last time you rounded ${old} up to ${rounded}.` : 'Last time you started with an easier number.',
     double: 'You doubled last time. Try that again.',
     split: `Last time you split ${old} into tens and ones.`,
@@ -155,7 +176,7 @@ export function coachPrompt(lesson, coach, previous, language) {
     add: 'तुमने पहले बार-बार जोड़ा था। यहाँ भी वैसे ही करो।',
     groups: 'इस बार बराबर हिस्से जोड़कर देखते हैं।'
   }
-  const question = en ? `${lesson.quantity} times ${lesson.rate}. ` : say(lesson.quantity) + ' गुणा ' + say(lesson.rate) + '। '
+  const question = t(say(lesson.quantity) + ' गुणा ' + say(lesson.rate) + '। ', `${lesson.quantity} times ${lesson.rate}. `, `${lesson.quantity} సార్లు ${lesson.rate}. `)
   return question + intro[method] + ' ' + current.prompt
 }
 
@@ -164,12 +185,12 @@ export function coachReply(coach, text, language) {
   const numbers = readNumbers(text, language)
   if (!numbers.length) return { ...coach, wrong: null, mode: 'number' }
   const value = numbers.at(-1).value
-  if (numbers.length > 1 && !/नहीं|मतलब|nahi|sorry/iu.test(text)) {
+  if (numbers.length > 1 && !/కాదు|సారీ|नहीं|मतलब|nahi|sorry/iu.test(text)) {
     const operands = readNumbers(current.expression).map(n => n.value)
     const parts = numbers.slice(0, -1)
     if (parts.length > operands.length || parts.some(n => !operands.includes(n.value))) return null
     if (/[=+*×÷−/\-]/u.test(text)) {
-      const lhs = text.split('=')[0].replace(/\s/g, '').replaceAll('*', '×').replaceAll('-', '−').replaceAll('/', '÷')
+      const lhs = normalizeDigits(text.split('=')[0]).replace(/\s/g, '').replaceAll('*', '×').replaceAll('-', '−').replaceAll('/', '÷')
       if (!text.includes('=') || lhs !== current.expression.replace(/\s/g, '')) return null
     }
   }
@@ -181,10 +202,19 @@ export function coachReply(coach, text, language) {
 }
 
 export function voiceCommand(text) {
-  const phrase = text.toLowerCase().replace(/[?।.!]/gu, '').trim()
+  const phrase = text.toLowerCase().replace(/[?।.!,]/gu, '').trim()
   for (const [id, label] of Object.entries(journeyLabels('en'))) {
     if (phrase === label.toLowerCase() || phrase === allMethods[id]) return id
   }
+  for (const [id, label] of Object.entries(teluguMethods)) {
+    if (phrase === label.replaceAll(',', '')) return id
+  }
+  if (/^(రెట్టింపు|డబుల్)( చేయడం| చేసి)?( నేర్పు| చెప్పు| చెయ్యి)?$/u.test(phrase)) return 'double'
+  if (/^(మళ్ళీ|మళ్లీ|ఇంకోసారి|మరొకసారి)( చెప్పు| వినిపించు| విను)?$/u.test(phrase)) return 'repeat'
+  if (/^(ఒక )?(సూచన|హింట్|సహాయం|సాయం)( కావాలి| ఇవ్వు| చేయి| చెయ్యి| తీసుకో)?$|^(తెలీదు|తెలియదు|అర్థం కాలేదు)$/u.test(phrase)) return 'hint'
+  if (/^(తర్వాతి|తరువాతి|తర్వాత|ఇంకో|మరో|ఇంకొక)( ప్రశ్న| లెక్క)?$|^(అవును|అయిపోయింది|ముందుకు వెళ్లు)$/u.test(phrase)) return 'next'
+  if (/^(అసలు )?ప్రశ్న( మళ్లీ)?( చెప్పు| వినిపించు| విను)?$/u.test(phrase)) return 'question'
+  if (/^(మరో పద్ధతి|ఇంకో పద్ధతి|పద్ధతి మార్చు)$/u.test(phrase)) return 'change'
   if (/^(teach me |use )?(doubling|double)$/.test(phrase)) return 'double'
   if (/^(teach me |use )?repeated addition$/.test(phrase)) return 'add'
   if (/^(teach me |use )?(splitting|split tens and ones)$/.test(phrase)) return 'split'
@@ -202,6 +232,13 @@ export function voiceCommand(text) {
 }
 
 export function spokenEquation(equation, language = 'hi') {
+  if (language === 'te') return normalizeDigits(equation)
+    .replace(/(\d+)\s*−\s*\((\d+) \+ (\d+)\)/g, '$1 నుంచి $2, $3 కలిపిన మొత్తాన్ని తీసేయి')
+    .replace(/₹(\d+)/g, '$1 రూపాయలు')
+    .replace(/\d+/g, value => teluguNumber(Number(value)))
+    .replaceAll('×', ' సార్లు ').replaceAll('÷', ' భాగహారం ').replaceAll('−', ' మైనస్ ')
+    .replaceAll('+', ' ప్లస్ ').replaceAll('=', ' సమానం ').replaceAll('→', ' బదులు ')
+    .replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()
   equation = equation.replace(/−\s*\((\d+) \+ (\d+)\)/g, language === 'en' ? 'minus the sum of $1 and $2' : 'में से $1 और $2 का जोड़ घटाओ')
   if (language === 'en') return equation.replaceAll('×', ' times ').replaceAll('÷', ' divided by ')
     .replaceAll('−', ' minus ').replaceAll('+', ' plus ').replaceAll('=', ' equals ')

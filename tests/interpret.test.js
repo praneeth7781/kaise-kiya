@@ -291,13 +291,14 @@ test('the full tutor loop respects a shared timeout', async () => {
   assert.equal(result.payload.error.code, 'provider_timeout')
 })
 
-test('language-aware tutor turns use the selected language and validate both versions', async () => {
-  const en = 'How did you work that out?'
-  const hi = baseTurn.prompt
-  for (const language of ['en', 'hi']) {
-    const [prompt, alternatePrompt] = language === 'en' ? [en, hi] : [hi, en]
+test('language-aware tutor turns validate all three scripts and keep the legacy alternate prompt', async () => {
+  const prompts = { en: 'How did you work that out?', hi: baseTurn.prompt, te: 'జవాబు ఎలా వచ్చింది?' }
+  const questions = { en: /Mangoes/, hi: /आम/, te: /మామిడిపండ్ల/ }
+  for (const [language, prompt] of Object.entries(prompts)) {
+    const translations = { ...prompts }
+    delete translations[language]
     const h = harness(attempt => response(message({
-      ...baseTurn, prompt, alternatePrompt: attempt === 1 ? prompt : alternatePrompt
+      ...baseTurn, prompt, translations: attempt === 1 ? { ...translations, [Object.keys(translations)[0]]: prompt } : translations
     })))
     assert.equal((await h.invoke({ ...input, language: 'fr' })).status, 400)
     assert.equal(h.requests.length, 0)
@@ -306,10 +307,11 @@ test('language-aware tutor turns use the selected language and validate both ver
     assert.equal(h.requests.length, 2)
     const request = h.requests[0]
     const { context } = JSON.parse(request.input[0].content)
-    assert.match(context.lesson.question, language === 'en' ? /Mangoes/ : /आम/)
-    assert.ok(request.text.format.schema.required.includes('alternatePrompt'))
+    assert.match(context.lesson.question, questions[language])
+    assert.deepEqual(request.text.format.schema.properties.translations.required.sort(), Object.keys(translations).sort())
     assert.equal(res.payload.prompt, prompt)
-    assert.equal(res.payload.alternatePrompt, alternatePrompt)
+    assert.deepEqual(res.payload.translations, translations)
+    assert.equal(res.payload.alternatePrompt, language === 'en' ? prompts.hi : prompts.en)
     assert.deepEqual(res.payload.answer, baseTurn.answer)
   }
 })

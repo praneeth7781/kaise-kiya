@@ -27,7 +27,7 @@ final class SpeechInput: NSObject, WKScriptMessageHandler {
               let action = body["action"] else { return }
 
         if action == "start" {
-            guard let language = body["language"], ["hi-IN", "en-IN"].contains(language),
+            guard let language = body["language"], ["hi-IN", "en-IN", "te-IN"].contains(language),
                   view.window?.windowScene?.activationState == .foregroundActive else { return }
             cancel()
             page = view

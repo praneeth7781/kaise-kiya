@@ -1,3 +1,4 @@
+import { isLanguage, languages } from '../src/languages.js'
 import { validLesson, product, isStep, isAnswer } from '../src/lesson.js'
 import { calculate } from './calculator.js'
 
@@ -31,8 +32,17 @@ export const tutorSchema = record({
   answer: { anyOf: [record({ quote: text, value: { type: 'number' } }), { type: 'null' }] }
 })
 
-const bilingualSchema = record({ ...tutorSchema.properties, alternatePrompt: text })
-export const schemaFor = language => language ? bilingualSchema : tutorSchema
+export function schemaFor(language) {
+  if (!language) return tutorSchema
+  const others = Object.keys(languages).filter(code => code !== language)
+  return record({ ...tutorSchema.properties, translations: record(Object.fromEntries(others.map(code => [code, text]))) })
+}
+
+const scripts = {
+  hi: value => /[अ-ह]/u.test(value) && !/\p{Script=Telugu}/u.test(value),
+  te: value => /[అ-హ]/u.test(value) && !/\p{Script=Devanagari}/u.test(value),
+  en: value => /[a-z]/i.test(value) && !/[\p{Script=Devanagari}\p{Script=Telugu}]/u.test(value)
+}
 
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const only = (value, keys) => object(value) && Object.keys(value).every((key) => keys.includes(key))
@@ -42,7 +52,7 @@ const same = (a, b) => a !== null && b !== null && Math.abs(a - b) < 1e-8
 export function validTutorRequest(body) {
   if (
     !only(body, ['context', 'transcript', 'voiceMode', 'wantAudio', 'language']) ||
-    (Object.hasOwn(body, 'language') && !['hi', 'en'].includes(body.language)) ||
+    (Object.hasOwn(body, 'language') && !isLanguage(body.language)) ||
     !short(body.transcript, 4000) ||
     (Object.hasOwn(body, 'voiceMode') && !['openai', 'device'].includes(body.voiceMode)) ||
     (Object.hasOwn(body, 'wantAudio') && typeof body.wantAudio !== 'boolean')
@@ -134,11 +144,10 @@ export function checkedTurn(result, { transcript, context, language }, checks) {
     'Return only the required tutor snapshot, with at most 32 rows and a short prompt.'
   )
   if (language) {
-    const { prompt, alternatePrompt } = result
-    const [hi, en] = language === 'hi' ? [prompt, alternatePrompt] : [alternatePrompt, prompt]
-    requireTurn(short(alternatePrompt, 1200) && /[a-z]/i.test(en) && !/\p{Script=Devanagari}/u.test(en) &&
-      /\p{Script=Devanagari}/u.test(hi) && (result.ready || /[?？]$/u.test(alternatePrompt.trim())),
-      'Write the same short reply in both requested languages. Use Devanagari for Hindi and Latin script for English. End both with a question when unfinished.')
+    for (const [code, value] of Object.entries({ [language]: result.prompt, ...result.translations })) {
+      requireTurn(short(value, 1200) && scripts[code](value) && (result.ready || /[?？]$/u.test(value.trim())),
+        `Write the short ${code} reply in its own script. End with a question when unfinished.`)
+    }
   }
   const grounded = groundedQuotes(transcript, context)
   const ids = new Set()
@@ -268,6 +277,9 @@ export function checkedTurn(result, { transcript, context, language }, checks) {
     requireTurn(transcript.includes(result.answer.quote), 'Quote the new answer from the current turn.')
   }
   checkCompletion(result, steps, checks, ids, context.lesson)
-  return { prompt: result.prompt, ...(language && { alternatePrompt: result.alternatePrompt }),
+  return { prompt: result.prompt, ...(language && {
+    translations: result.translations,
+    alternatePrompt: result.translations[language === 'en' ? 'hi' : 'en']
+  }),
     ready: result.ready, steps, answer: result.answer }
 }

@@ -7,8 +7,8 @@
   --sheet: #fffef9;
   --line: #d9e2ef;
   --success: #14785b;
-  --display: 'Bricolage Grotesque Variable', 'Baloo 2 Variable', sans-serif;
-  font: 500 100%/1.55 'Bricolage Grotesque Variable', 'Noto Sans Devanagari Variable', sans-serif;
+  --display: 'Bricolage Grotesque Variable', 'Baloo 2 Variable', 'Noto Sans Telugu Variable', sans-serif;
+  font: 500 100%/1.55 'Bricolage Grotesque Variable', 'Noto Sans Devanagari Variable', 'Noto Sans Telugu Variable', sans-serif;
   color: var(--ink);
   background: var(--desk);
   font-synthesis: none;
@@ -51,7 +51,9 @@ small, .muted, .step-note, .history, .previous-work { color: var(--muted); font-
 .topbar-inner { min-height: 74px; justify-content: space-between; }
 .brand { padding: 0; gap: 0; font: 800 1.65rem/1 var(--display); white-space: nowrap; letter-spacing: -.05em; }
 .brand svg { border-radius: 10px; color: white; background: var(--accent); padding: 6px; width: 35px; height: 35px; margin-right: 9px; }
-.brand span, .language-toggle { color: var(--accent); }
+.brand span, .language-picker { color: var(--accent); }
+.language-picker { display: inline-flex; align-items: center; gap: 4px; }
+.language-toggle { border: none; background: transparent; min-height: 44px; font-weight: 620; cursor: pointer; }
 .settings { gap: 4px; font-size: .94rem; }
 .my-book { padding: 4px; }
 .my-book bdi { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

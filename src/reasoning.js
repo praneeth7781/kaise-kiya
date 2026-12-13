@@ -1,4 +1,5 @@
 import { isAnswer, isStep, lessonContext, openingQuestion } from './lesson.js'
+import { languages } from './languages.js'
 import { readNumbers } from './numbers.js'
 
 export { openingQuestion }
@@ -34,14 +35,15 @@ async function interpret(transcript, context, signal, language) {
 }
 
 function applyReply(state, transcript, reply, language) {
+  const prompts = { ...reply?.translations, [language || 'hi']: reply?.prompt }
   if (typeof reply?.prompt !== 'string' || !reply.prompt.trim() || typeof reply.ready !== 'boolean' ||
-      (language && (typeof reply.alternatePrompt !== 'string' || !reply.alternatePrompt.trim())) ||
+      (language && Object.keys(languages).some(code => typeof prompts[code] !== 'string' || !prompts[code].trim())) ||
       !Array.isArray(reply.steps) || reply.steps.length > 32 || !reply.steps.every(isStep) || !isAnswer(reply.answer)) {
     throw new Error('Incomplete tutor reply')
   }
   return {
-    prompt: language === 'en' ? reply.alternatePrompt : reply.prompt,
-    ...(reply.alternatePrompt && { promptEn: language === 'en' ? reply.prompt : reply.alternatePrompt }),
+    prompt: prompts.hi,
+    ...(language && { promptEn: prompts.en, promptTe: prompts.te }),
     steps: reply.steps, answer: reply.answer, ready: reply.ready,
     lastUtterance: transcript, history: [...state.history, transcript],
   }
@@ -50,6 +52,7 @@ function applyReply(state, transcript, reply, language) {
 export function hearingPrompt(hearing, language) {
   const { start, end } = hearing.spans[hearing.repairs.length]
   const word = hearing.original.slice(start, end)
+  if (language === 'te') return `ఒక సంఖ్య సరిగా వినిపించలేదు. “${word}” బదులు ఏ సంఖ్య చెప్పావు?`
   if (language === 'en') return `I missed a number. What number did you say instead of “${word}”?`
   return 'एक संख्या साफ़ नहीं सुनाई दी। “' + word + '” की जगह कौन सी संख्या कही थी?'
 }

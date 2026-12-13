@@ -1,12 +1,13 @@
+import { translator } from './languages.js'
 import { calculate } from '../server/calculator.js'
 
 const labels = {
-  bill: ['पहले कुल दाम', 'Add the prices first'],
-  wallet: ['एक-एक करके घटाओ', 'Pay one at a time'],
-  stops: ['हर पड़ाव का हिसाब', 'Follow the stops'],
-  balance: ['कुल कितने कम हुए', 'Find the net change'],
-  share: ['बराबर बाँटो', 'Share in chunks'],
-  runs: ['चौके और छक्के', 'Count boundaries']
+  bill: ['पहले कुल दाम', 'Add the prices first', 'ముందు ధరలు కలుపు'],
+  wallet: ['एक-एक करके घटाओ', 'Pay one at a time', 'ఒక్కొక్కటిగా తీసేయి'],
+  stops: ['हर पड़ाव का हिसाब', 'Follow the stops', 'ప్రతి స్టాప్‌లో లెక్కించు'],
+  balance: ['कुल कितने कम हुए', 'Find the net change', 'మొత్తం ఎంత తగ్గిందో చూడు'],
+  share: ['बराबर बाँटो', 'Share in chunks', 'విడతలుగా పంచు'],
+  runs: ['चौके और छक्के', 'Count boundaries', 'ఫోర్లు, సిక్స్‌లు లెక్కించు']
 }
 
 export const paths = {
@@ -17,7 +18,8 @@ export const paths = {
 }
 
 export function journeyLabels(language) {
-  return Object.fromEntries(Object.entries(labels).map(([key, names]) => [key, names[language === 'en' ? 1 : 0]]))
+  const t = translator(language)
+  return Object.fromEntries(Object.entries(labels).map(([key, names]) => [key, t(...names)]))
 }
 
 export function formula(lesson) {
@@ -33,20 +35,24 @@ export function formula(lesson) {
 
 export function journeyText(lesson, language) {
   const [a,b,c] = lesson.values
-  const en = language === 'en'
-  if (lesson.item === 'practice' && lesson.kind === 'notebooks') return en ?
-    `Subtract the sum of ${b} and ${c} from ${a}. How would you work it out?` :
-    `${a} में से ${b} और ${c} का जोड़ घटाओ। इसे कैसे हल करोगे?`
-  if (lesson.item === 'practice') return formula(lesson) + (en ? '. How would you work it out?' : '। इसे कैसे हल करोगे?')
+  const t = translator(language)
+  if (lesson.item === 'practice' && lesson.kind === 'notebooks') return t(`${a} में से ${b} और ${c} का जोड़ घटाओ। इसे कैसे हल करोगे?`,
+    `Subtract the sum of ${b} and ${c} from ${a}. How would you work it out?`,
+    `${b}, ${c} కలిపి ఆ మొత్తాన్ని ${a} నుంచి తీసేయి. ఎలా చేస్తావు?`)
+  if (lesson.item === 'practice') return formula(lesson) + t('। इसे कैसे हल करोगे?', '. How would you work it out?', '. ఈ లెక్క ఎలా చేస్తావు?')
   switch (lesson.kind) {
-    case 'notebooks': return en ? `A notebook costs ₹${b} and a pen ₹${c}. You pay ₹${a}. How much change?` :
-      `₹${b} की कॉपी और ₹${c} का पेन लिया। ₹${a} दिए। कितने वापस मिलेंगे?`
-    case 'tickets': return en ? `${a} people are on a bus. ${b} get off and ${c} get on. How many are on the bus now?` :
-      `बस में ${a} लोग थे। ${b} उतरे, फिर ${c} चढ़े। अब कितने लोग हैं?`
-    case 'sweets': return en ? `Share ${a} laddoos equally among ${b} friends. How many does each get?` :
-      `${a} लड्डू ${b} दोस्तों में बराबर बाँटो। हर किसी को कितने मिलेंगे?`
-    case 'cricket': return en ? `You hit ${a} sixes, ${b} fours and ${c} singles. How many runs did you score?` :
-      `तुमने ${a} छक्के, ${b} चौके और ${c} बार एक रन लिया। कुल कितने रन बने?`
+    case 'notebooks': return t(`₹${b} की कॉपी और ₹${c} का पेन लिया। ₹${a} दिए। कितने वापस मिलेंगे?`,
+      `A notebook costs ₹${b} and a pen ₹${c}. You pay ₹${a}. How much change?`,
+      `ఒక నోట్‌బుక్ ధర ₹${b}, పెన్ను ధర ₹${c}. ₹${a} ఇస్తే ఎంత చిల్లర వస్తుంది?`)
+    case 'tickets': return t(`बस में ${a} लोग थे। ${b} उतरे, फिर ${c} चढ़े। अब कितने लोग हैं?`,
+      `${a} people are on a bus. ${b} get off and ${c} get on. How many are on the bus now?`,
+      `బస్సులో ${a} మంది ఉన్నారు. ${b} మంది దిగారు. తర్వాత ${c} మంది ఎక్కారు. ఇప్పుడు ఎంతమంది ఉన్నారు?`)
+    case 'sweets': return t(`${a} लड्डू ${b} दोस्तों में बराबर बाँटो। हर किसी को कितने मिलेंगे?`,
+      `Share ${a} laddoos equally among ${b} friends. How many does each get?`,
+      `${a} లడ్డూలను ${b} మంది స్నేహితులకు సమానంగా పంచు. ఒక్కొక్కరికి ఎన్ని వస్తాయి?`)
+    case 'cricket': return t(`तुमने ${a} छक्के, ${b} चौके और ${c} बार एक रन लिया। कुल कितने रन बने?`,
+      `You hit ${a} sixes, ${b} fours and ${c} singles. How many runs did you score?`,
+      `నువ్వు ${a} సిక్స్‌లు, ${b} ఫోర్లు, ${c} సింగిల్స్ కొట్టావు. మొత్తం ఎన్ని పరుగులు చేశావు?`)
   }
 }
 
@@ -85,20 +91,20 @@ export function journeyMethod(lesson, steps) {
 
 export function journeyPlan(lesson, method, language) {
   const [a,b,c] = lesson.values
-  const en = language === 'en'
+  const t = translator(language)
   const rows = []
-  function step(expression, english, hindi, hint, help) {
+  function step(expression, prompt, hint) {
     const {result:value} = calculate(expression)
-    rows.push({expression, value, prompt: en ? english : hindi, hint: en ? hint : help})
+    rows.push({expression, value, prompt, hint})
     return value
   }
   function plus(x,y) {
-    return step(`${x} + ${y}`, `What is ${x} plus ${y}?`, `${x} में ${y} जोड़ो। कितने हुए?`,
-      'Add the tens, then the ones.', 'पहले दहाई जोड़ो, फिर इकाई।')
+    return step(`${x} + ${y}`, t(`${x} में ${y} जोड़ो। कितने हुए?`, `What is ${x} plus ${y}?`, `${x}కి ${y} కలిపితే ఎంత?`),
+      t('पहले दहाई जोड़ो, फिर इकाई।', 'Add the tens, then the ones.', 'ముందు పదులు, తర్వాత ఒకట్లు కలుపు.'))
   }
   function less(x,y) {
-    return step(`${x} − ${y}`, `Take ${y} from ${x}. What’s left?`, `${x} में से ${y} हटाओ। कितने बचे?`,
-      `Count up from ${y} to ${x}.`, `${y} से ${x} तक आगे गिनो।`)
+    return step(`${x} − ${y}`, t(`${x} में से ${y} हटाओ। कितने बचे?`, `Take ${y} from ${x}. What’s left?`, `${x} నుంచి ${y} తీసేస్తే ఎంత మిగులుతుంది?`),
+      t(`${y} से ${x} तक आगे गिनो।`, `Count up from ${y} to ${x}.`, `${y} నుంచి ${x} వరకు ముందుకు లెక్కించు.`))
   }
   switch (method) {
     case 'bill': less(a, plus(b,c)); break
@@ -107,18 +113,21 @@ export function journeyPlan(lesson, method, language) {
     case 'balance': less(a, less(b,c)); break
     case 'share': {
       const chunk = Math.floor(a / b / 10) * 10
-      const used = step(`${b} × ${chunk}`, `Give each group ${chunk}. How many have you used?`, `हर हिस्से में ${chunk} रखो। कुल कितने रखे?`,
-        `There are ${b} groups.`, `कुल ${b} हिस्से हैं।`)
+      const used = step(`${b} × ${chunk}`, t(`हर हिस्से में ${chunk} रखो। कुल कितने रखे?`,
+        `Give each group ${chunk}. How many have you used?`,
+        `ఒక్కో గుంపుకి ${chunk} చొప్పున ఇస్తే మొత్తం ఎన్ని ఇచ్చావు?`),
+        t(`कुल ${b} हिस्से हैं।`, `There are ${b} groups.`, `మొత్తం ${b} గుంపులు ఉన్నాయి.`))
       const rest = less(a, used)
-      const extra = step(`${rest} ÷ ${b}`, `Split the remaining ${rest} into ${b} groups. How many more per group?`,
-        `बचे हुए ${rest} को ${b} हिस्सों में बाँटो। हर हिस्से में कितने और?`,
-        `What times ${b} makes ${rest}?`, `${b} को कितनी बार लेने से ${rest} मिलेंगे?`)
+      const extra = step(`${rest} ÷ ${b}`, t(`बचे हुए ${rest} को ${b} हिस्सों में बाँटो। हर हिस्से में कितने और?`,
+        `Split the remaining ${rest} into ${b} groups. How many more per group?`,
+        `మిగిలిన ${rest}ని ${b} గుంపులకు పంచితే ఒక్కో గుంపుకి ఇంకా ఎన్ని వస్తాయి?`),
+        t(`${b} को कितनी बार लेने से ${rest} मिलेंगे?`, `What times ${b} makes ${rest}?`, `${b}ని ఎన్నిసార్లు కలిపితే ${rest} వస్తుంది?`))
       plus(chunk,extra)
       break
     }
     case 'runs': {
-      const runs = (n,k) => step(`${n} × ${k}`, `What is ${n} times ${k}?`, `${n} बार ${k} कितने हुए?`,
-        `Count in steps of ${k}.`, `${k} के कदमों में गिनो।`)
+      const runs = (n,k) => step(`${n} × ${k}`, t(`${n} बार ${k} कितने हुए?`, `What is ${n} times ${k}?`, `${n} సార్లు ${k} ఎంత?`),
+        t(`${k} के कदमों में गिनो।`, `Count in steps of ${k}.`, `ఒక్కోసారి ${k} చొప్పున లెక్కించు.`))
       plus(plus(runs(a,6), runs(b,4)),c)
     }
   }

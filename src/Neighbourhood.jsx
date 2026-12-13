@@ -163,7 +163,6 @@ export function StoryArt({ item, visited = false, illustration = false }) {
 export function Neighbourhood({ story, choose, book }) {
   const ui = useCopy()
   const visitId = React.useId()
-  const en = ui.language === 'en'
   return <div className="neighbourhood">
     <Skyline />
     {Object.keys(locations).map(item => {
@@ -174,7 +173,7 @@ export function Neighbourhood({ story, choose, book }) {
         <StoryArt item={item} visited={count > 0} />
         <span>{ui.stories[item].title}
           <small className="skill">{ui.skills[item]}</small>
-          {count > 0 && <small id={visitId + item}>{en ? count === 1 ? '1 round' : count + ' rounds' : count + ' बार अभ्यास'}</small>}
+          {count > 0 && <small id={visitId + item}>{ui.t(count + ' बार अभ्यास', count === 1 ? '1 round' : count + ' rounds', count + ' రౌండ్లు')}</small>}
         </span>
       </button>
     })}
@@ -183,13 +182,12 @@ export function Neighbourhood({ story, choose, book }) {
 
 export function MethodBook({ book, teach }) {
   const ui = useCopy()
-  const en = ui.language === 'en'
   const found = Object.keys(book.progress?.examples || {}).filter(m => Object.hasOwn(ui.methods,m))
   if (!found.length) return null
   return <div className="method-book">
-    <h3>{en ? 'Teach Chiku a method you used' : 'अपना तरीका चीकू को सिखाओ'}</h3>
+    <h3>{ui.t('अपना तरीका चीकू को सिखाओ', 'Teach Chiku a method you used', 'నీ పద్ధతిని చీకూకి నేర్పు')}</h3>
     <div>{found.map(method => <button key={method} onClick={() => teach(method)}
-      aria-description={book.progress.taught?.[method] ? en ? 'Taught to Chiku' : 'चीकू को सिखाया' : undefined}>
+      aria-description={book.progress.taught?.[method] ? ui.taughtMethod : undefined}>
       {book.progress.taught?.[method] ? <Check size={16} aria-hidden /> : null}{ui.methods[method]}
     </button>)}</div>
   </div>
@@ -197,7 +195,6 @@ export function MethodBook({ book, teach }) {
 
 export function Teaching({ game, prompt, listening, busy, speaking, replay, finish, children }) {
   const ui = useCopy()
-  const en = ui.language === 'en'
   const { n, q, known, subtotal, method, example, phase, work, lines, correct } = game
   const done = phase === 'done'
   const mood = listening ? 'listening' : busy ? 'thinking' : done ? 'happy' : speaking ? 'talking' : 'curious'
@@ -223,7 +220,7 @@ export function Teaching({ game, prompt, listening, busy, speaking, replay, fini
       <p>{prompt}</p>
       <button className="listen-link" onClick={replay} disabled={listening || busy} aria-label={ui.replay}><Volume2 size={20}/></button>
     </div>
-    {done ? <button className="button primary" onClick={finish}>{en ? 'Done' : 'हो गया'} <Check size={18}/></button> : <>
+    {done ? <button className="button primary" onClick={finish}>{ui.t('हो गया', 'Done', 'పూర్తయింది')} <Check size={18}/></button> : <>
       {children}
     </>}
   </div>

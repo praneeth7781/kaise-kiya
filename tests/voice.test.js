@@ -565,3 +565,26 @@ test('changing providers aborts a pending reply and leaves the microphone alone'
   assert.ok(!mics[0].aborted)
   voice.destroy()
 })
+
+test('Telugu uses te-IN on the web and iPhone, and never falls back to a Hindi voice', () => {
+  const native = phone('te')
+  native.voice.start()
+  assert.equal(native.messages[0].language, 'te-IN')
+  native.emit('error', 'language-not-supported')
+  assert.match(native.errors[0].message, /తెలుగు/)
+  native.voice.speak('మళ్లీ చెప్పు', 'hearing')
+  assert.match(native.speechErrors[0], /తెలుగు/)
+  native.voice.destroy()
+
+  const spoken = []
+  const { voice, mics } = harness({ speechSynthesis: {
+    getVoices: () => [{ lang: 'hi-IN' }, { lang: 'te_IN' }],
+    speak: utterance => spoken.push(utterance), cancel() {}
+  } }, 'te')
+  voice.start()
+  assert.equal(mics[0].lang, 'te-IN')
+  voice.speak('4 × 39')
+  assert.equal(spoken[0].lang, 'te-IN')
+  assert.equal(spoken[0].text, 'నాలుగు సార్లు ముప్పై తొమ్మిది')
+  voice.destroy()
+})
