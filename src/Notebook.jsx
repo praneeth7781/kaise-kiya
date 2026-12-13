@@ -14,7 +14,7 @@ const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus, sweet
 
 function Highlight({ text }) {
   return text.split(/(₹\d+(?: a kilo| किलो)?|\d+ [^ ]+)/).map((part, i) =>
-    i % 2 ? <mark key={i}>{part}</mark> : part)
+    i % 2 ? <mark key={i} style={{ '--i': (i - 1) / 2 }}>{part}</mark> : part)
 }
 
 function Groups({ rate, coach }) {
@@ -32,18 +32,24 @@ function Groups({ rate, coach }) {
   </div>
 }
 
-export function ProblemCard({ lesson, phase, coach, method, children }) {
+// On the phone a place question is a card with the place drawn at the top. While
+// Chiku reads the question aloud, the numbers light up one after another.
+export function ProblemCard({ lesson, phase, coach, method, scene, reading, children }) {
   const ui = useCopy()
   const { rate, quantity = lesson.kilograms, item } = lesson
   const practice = item === 'practice'
   const Icon = practice ? NotebookPen : storyIcons[item]
   const label = practice ? (phase === 'guided' ? ui.methods[method] : ui.chooseMethod) : ui.stories[item].title
-  return <section className="problem">
-    <div className="row-heading">
-      <span className="question-label">{!practice && <span className="label-tile" aria-hidden><StoryArt item={item} /></span>}
-        <Icon size={19} />{label}</span>
+  const card = scene && !practice
+  return <section className={'problem' + (card ? ' scene' : '') + (reading ? ' reading-aloud' : '')} data-item={item}>
+    {card ? <div className="scene-art">
+      <span className="scene-chip">{label}</span>
+      <span className="scene-tools">{children}</span>
+      <StoryArt item={item} />
+    </div> : <div className="row-heading">
+      <span className="question-label"><Icon size={19} />{label}</span>
       {children}
-    </div>
+    </div>}
     {practice ? <div className="abstract">
       <div>
         <h1 className={lesson.kind ? 'math-line' : undefined}>{formula(lesson)}</h1>

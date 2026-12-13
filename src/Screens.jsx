@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight, Check, ChevronRight, Dices, House, Lock, Map, NotebookPen, Pencil, Search, Star, UserRound, Volume2, X
 } from 'lucide-react'
@@ -10,6 +10,7 @@ import {
   methodUse, openPlaces, placeStatus, practiceDays, recommendation, roundStars, suggestion, totalStars, unlockStars
 } from './workbook.js'
 import { Chiku, StoryArt } from './Neighbourhood.jsx'
+import { visibleRows } from './practice.js'
 import { Results } from './Notebook.jsx'
 
 const places = ['mangoes', 'notebooks', 'tickets', 'sweets', 'cricket']
@@ -301,4 +302,56 @@ export function WeekCard({ book, next, start }) {
       <button className="button primary square" aria-label={ui.start} onClick={() => start(next.story)}><ArrowRight size={17} /></button>
     </div>
   </section>
+}
+
+// The lesson on the phone: a ruled page for the child's working, Chiku with a face
+// that moves for each state, and a dark recording bar while the child speaks.
+export function Sheet({ run, listening, interim, footer, children }) {
+  const ui = useCopy()
+  const empty = !visibleRows(run).length && !run.coach && !run.notation?.pending
+  const live = listening || !!interim
+  return <section className={'work-sheet' + (live ? ' live' : '') + (empty ? ' empty' : '')} aria-label={ui.yourWork}>
+    <div className="sheet-head"><b>{ui.yourWork}</b>
+      {live && <span className="live-status"><i aria-hidden />{ui.writingLive}</span>}</div>
+    {children}
+    {empty && !interim && <div className="ghost-rows" aria-hidden>{[0, 1].map(i =>
+      <div key={i}><i /><b /><i /><span>=</span><i className="wide" /></div>)}</div>}
+    {empty && !live && <p className="sheet-tip">{ui.sheetTip}</p>}
+    {interim && <p className="live-words" aria-live="polite">{interim}<span className="caret" aria-hidden /></p>}
+    {footer}
+  </section>
+}
+
+export function ChikuStage({ mood }) {
+  return <span className={'chiku-stage stage-' + mood} aria-hidden>
+    {mood === 'talking' && <><i /><i /><i /></>}
+    <Chiku mood={mood} />
+  </span>
+}
+
+export function SoundBars({ count = 4 }) {
+  return <span className="sound-bars" aria-hidden>{Array.from({ length: count }, (_, i) =>
+    <i key={i} style={{ animationDelay: (i * .13) + 's' }} />)}</span>
+}
+
+const pillBars = [12, 20, 28, 16, 34, 22, 30, 14, 26, 36, 18, 24, 32, 12, 28, 20, 34, 16, 24, 30, 14, 22]
+
+function Elapsed() {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(value => value + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <span className="elapsed">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+}
+
+export function ListenPill({ busy, status, children }) {
+  return <div className={'listen-pill' + (busy ? ' busy' : '')}>
+    {busy ? <span className="pill-status">{status}</span> : <>
+      <Elapsed />
+      <span className="pill-wave" aria-hidden>{pillBars.map((height, i) =>
+        <i key={i} style={{ height, animationDuration: (.55 + (i * 7 % 5) * .12) + 's', animationDelay: -(i * .17) + 's' }} />)}</span>
+    </>}
+    {children}
+  </div>
 }

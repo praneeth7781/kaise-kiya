@@ -23,7 +23,7 @@ import {
 import { useFamily } from './useFamily.js'
 import { FamilyPanel } from './Family.jsx'
 import { avatarFor, practiceDays, recommendation, recordRun, recordTeaching, spokenStory, suggestion } from './workbook.js'
-import { Home, Places, Reward, shuffleStory, TabBar } from './Screens.jsx'
+import { ChikuStage, Home, ListenPill, Places, Reward, Sheet, shuffleStory, SoundBars, TabBar } from './Screens.jsx'
 import { Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Avatar, AvatarPicker, LearnerNames, Profile } from './Profile.jsx'
 import { Chiku, MethodBook, Neighbourhood, Teaching } from './Neighbourhood.jsx'
@@ -145,6 +145,7 @@ function Practice({ family }) {
   const [startingMic, setStartingMic] = useState(false)
   const micStatus = startingMic ? ui.startingMic : ui.listening
   const [speaking, setSpeaking] = useState(false)
+  const [spoken, setSpoken] = useState('')
   const [finishing, setFinishing] = useState(false)
   const [micError, setMicError] = useState('')
   const [speechError, setSpeechError] = useState('')
@@ -250,6 +251,7 @@ function Practice({ family }) {
     setReading(-1)
     setSpeechError('')
     if (replay && data.muted) setData(value => ({ ...value, muted: false }))
+    setSpoken(text)
     if (!data.muted || replay) voice.current.speak(text, kind, { audioTag })
   }
 
@@ -259,6 +261,7 @@ function Practice({ family }) {
     if (!row) return setReading(-1)
     setSpeechError('')
     if (data.muted) setData(value => ({ ...value, muted: false }))
+    setSpoken('')
     setReading(index)
     const text = [row.correctionQuote || row.quote, row.equation]
       .map(part => spokenEquation(part, language)).join(language === 'hi' ? '। ' : '. ')
@@ -525,8 +528,23 @@ function Practice({ family }) {
   const activeMic = <button className={'mic' + (busy ? ' pending' : '')} onClick={mic}
     disabled={busy} aria-pressed={listening} aria-label={listening ? ui.micStop : ui.micStart}>
     <MicIcon size={21} strokeWidth={2.1} fill={listening && !busy ? 'currentColor' : 'none'} />
-    {run && !done && !ready && !dialog && !busy && <span>{listening ? ui.micStop : ui.speak}</span>}
+    {run && !done && !ready && !dialog && !busy && <span>{listening ? ui.micStop : mobile && speaking ? ui.stopAndAnswer : ui.speak}</span>}
   </button>
+
+  const replyBox = run && !done && <div className={'reply' + (ready ? ' complete' : '')} role="status">
+    {mobile ? <ChikuStage mood={mood} /> : <Chiku mood={mood} />}
+    {mobile ? <div className="reply-text">
+      {speaking && !listening && !busy && <span className="reply-cap"><SoundBars />{spoken === question && ui.listenQuestion}</span>}
+      <p>{prompt === question ? ui.explain : prompt}</p>
+    </div> : <p>{prompt === question ? ui.explain : prompt}</p>}
+    {!listening && !busy && (prompt !== question || ready) &&
+      <button className={'listen-link' + (speaking ? ' playing' : '')} aria-label={ui.replay}
+        onClick={() => announce(run, true)}><Volume2 size={20} /></button>}
+  </div>
+  const helpTools = run && !listening && !busy && canHelp && <div className="tools">
+    <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>
+    <button className="text-button" onClick={() => showDialog('methods')}><ListOrdered size={17} />{run.coach ? ui.changeMethod : ui.stepByStep}</button>
+  </div>
 
   return <CopyContext.Provider value={ui}>
     <header className="topbar"><div className="topbar-inner">
@@ -599,7 +617,8 @@ function Practice({ family }) {
           install={installApp} /> :
           <section className={'workspace lesson' + (ready ? ' ready' : '')}>
             <div className="paper">
-              <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method}>
+              <ProblemCard lesson={lesson} phase={run.phase} coach={run.coach} method={run.coach?.method || run.method}
+                scene={mobile} reading={mobile && speaking && spoken === question}>
                 {!mobile && <button className="back" aria-label={ui.back} onClick={() => goHome()}><ArrowLeft size={18} /><span>{ui.back}</span></button>}
                 {!listening && !busy && !ready && (run.session.history.length > 0 || run.coach?.rows.length > 0) &&
                   <button className="text-button" aria-label={ui.restart} title={ui.restart} onClick={() => showDialog('restart')}><RotateCcw size={18} /></button>}
@@ -607,39 +626,36 @@ function Practice({ family }) {
                   aria-label={prompt === question ? ui.replay : ui.original} onClick={() => say(question, 'fixed', true)}><Volume2 size={21} /></button>}
               </ProblemCard>
               <div className="grid-paper">
-                <Working run={run} reading={reading} read={readStep} disabled={listening || busy} mobile={mobile} />
-                <div className={'reply' + (ready ? ' complete' : '')} role="status">
-                  <Chiku mood={mood} />
-                  <p>{prompt === question ? ui.explain : prompt}</p>
-                  {!listening && !busy && (prompt !== question || ready) &&
-                    <button className={'listen-link' + (speaking ? ' playing' : '')} aria-label={ui.replay}
-                      onClick={() => announce(run, true)}><Volume2 size={20} /></button>}
-                </div>
+                {mobile ? <Sheet run={run} listening={listening} interim={interim} footer={helpTools}>
+                  <Working run={run} reading={reading} read={readStep} disabled={listening || busy} mobile={mobile} />
+                </Sheet> : <Working run={run} reading={reading} read={readStep} disabled={listening || busy} mobile={mobile} />}
+                {!mobile && replyBox}
                 {translating && !listening && !busy && <div className="tools">
                   <button className="listen-link" onClick={() => submit('show me')}><Lightbulb size={18} />{ui.showStep}</button>
                 </div>}
                 {run.phase === 'solo' && <PaperCheck ref={paper} lesson={lesson} session={run.session} say={say} disabled={busy || listening}/>}
-                {!listening && !busy && canHelp && <div className="tools">
-                  <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>
-                  <button className="text-button" onClick={() => showDialog('methods')}><ListOrdered size={17} />{run.coach ? ui.changeMethod : ui.stepByStep}</button>
-                </div>}
+                {!mobile && helpTools}
               </div>
             </div>
             <section className={'voice-panel' + (listening ? ' is-listening' : '')} ref={panel}>
+              {mobile && replyBox}
               {ready && <button className="button primary advance" onClick={advance}>
                 {at === 0 ? ui.sameMethod : at === 1 ? ui.onYourOwn : ui.review}<ArrowRight size={20} />
               </button>}
               {ready && <div className="command-mic">{activeMic}<span>{listening ? micStatus : ui.sayNext}</span></div>}
-              {!ready && (listening || busy) && <>
+              {!ready && (listening || busy) && (mobile ? <>
+                <ListenPill busy={busy || startingMic} status={checking ? ui.checking : finishing ? ui.finishing : micStatus}>{activeMic}</ListenPill>
+                <h3 className="visually-hidden" aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : micStatus}</h3>
+              </> : <>
                 <div className="voice-visual"><Wave />{activeMic}<Wave flip /></div>
                 <h3 aria-live="polite">{checking ? ui.checking : finishing ? ui.finishing : micStatus}</h3>
-              </>}
+              </>)}
               {slow && <button className="listen-link" onClick={() => {
                 stopChecking()
                 showDialog('methods')
               }}>{ui.skipWait}</button>}
               {!ready && !busy && listening && !startingMic && <p>{data.autoStop ? ui.pause : ui.tapToStop}</p>}
-              {interim && <p className="transcript">{interim}</p>}
+              {interim && !mobile && <p className="transcript">{interim}</p>}
               {!ready && !listening && !checking && transcript && (!mobile || failed || !visibleRows(run).length) &&
                 <p className="transcript"><span>{ui.youSaid}</span> “{transcript}”</p>}
               {failed && <p className="error" role="alert"><CircleHelp size={18} />{failed.missingKey ? ui.missingKey : ui.retryPrompt}</p>}
