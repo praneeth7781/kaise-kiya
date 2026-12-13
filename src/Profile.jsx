@@ -12,6 +12,8 @@ import { questionFor } from './lesson.js'
 import { FamilyLink } from './Family.jsx'
 import { Chiku, Neighbourhood, StoryArt } from './Neighbourhood.jsx'
 import { Results } from './Notebook.jsx'
+import { MethodCards, WeekCard } from './Screens.jsx'
+import { languages, languageFor } from './languages.js'
 import './profile.css'
 
 const icons = { sun: Sun, star: Star, leaf: Leaf, cat: Cat, rocket: Rocket, fish: Fish }
@@ -180,15 +182,16 @@ export function Profile({ family, switchBook, open, choose, start, teach, listen
   const { rounds, discovered, taught, independent } = learnerProgress(book)
   const methods = <Methods book={book} discovered={discovered} taught={taught} teach={teach} listen={listen} mobile={mobile} />
   const lessons = <PracticeHistory book={book} rounds={rounds} independent={independent} mobile={mobile} />
-  if (mobile && notebook) return <section className="personal-notebook">
+  if (mobile && notebook) return <section className="personal-notebook tab-screen">
     <h1>{ui.myNotebook}</h1>
-    <nav aria-label={ui.myNotebook}>
-      <button aria-pressed={!history} onClick={() => setHistory(false)}>{ui.methodsTab}</button>
-      <button aria-pressed={history} onClick={() => setHistory(true)}>{ui.pastTab}</button>
+    <p className="lede">{ui.notebookIntro}</p>
+    <nav className="underline-tabs" aria-label={ui.myNotebook}>
+      <button aria-pressed={!history} onClick={() => setHistory(false)}>{ui.methodsTab} <span>{discovered.length}</span></button>
+      <button aria-pressed={history} onClick={() => setHistory(true)}>{ui.pastTab} <span>{book.history.length}</span></button>
     </nav>
-    {history ? lessons : methods}
+    {history ? lessons : <MethodCards book={book} discovered={discovered} taught={taught} teach={teach} listen={listen} />}
   </section>
-  return <section className="learner-profile">
+  return <section className={'learner-profile' + (mobile ? ' tab-screen' : '')}>
     <div className="profile-heading">
       <div className="learner">
         <button onClick={() => open('avatar')} aria-label={ui.chooseAvatar}>
@@ -221,11 +224,26 @@ export function Profile({ family, switchBook, open, choose, start, teach, listen
       {methods}
       {lessons}
     </div>}
+    {mobile && <>
+      <WeekCard key={'week' + active} book={book} next={next} start={start} />
+      <h2 className="section-label">{ui.settings}</h2>
+      <div className="card settings-list">
+        <label className="setting"><span>{ui.languageLabel}</span>
+          <select value={languageFor(data.language)} onChange={event => setData(value => ({ ...value, language: event.target.value }))}>
+            {Object.entries(languages).map(([code, name]) => <option key={code} lang={code} value={code}>{name}</option>)}
+          </select></label>
+        <label className="setting"><span>{ui.autoStop}</span><input type="checkbox" role="switch" className="switch"
+          checked={data.autoStop} onChange={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} /></label>
+        <label className="setting"><span>{ui.readAloud}</span><input type="checkbox" role="switch" className="switch"
+          checked={!data.muted} onChange={() => setData(value => ({ ...value, muted: !value.muted }))} /></label>
+        <FamilyLink family={family} open={() => open('family')} />
+      </div>
+    </>}
     <FamilyInsights key={active} book={book} next={next} start={start} />
     <div className="profile-settings">
-      <FamilyLink family={family} open={() => open('family')} />
-      <label className="auto"><input type="checkbox" checked={data.autoStop}
-        onChange={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} />{ui.autoStop}</label>
+      {!mobile && <FamilyLink family={family} open={() => open('family')} />}
+      {!mobile && <label className="auto"><input type="checkbox" checked={data.autoStop}
+        onChange={() => setData(value => ({ ...value, autoStop: !value.autoStop }))} />{ui.autoStop}</label>}
       {mobile && install && <button className="listen-link install-app" onClick={install}><Download size={18} />{ui.install}</button>}
       {!!(rounds || book.saved) && <button className="text-button" onClick={() => open('erase')}>
         <Trash2 size={16} />{ui.clear}</button>}

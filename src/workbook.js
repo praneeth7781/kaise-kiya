@@ -33,6 +33,7 @@ export function loadBooks(cached) {
       book.history = book.history.filter(entry => entry.attempts.length === 3 &&
         entry.attempts.every(a => validLesson(a.lesson) && Array.isArray(a.equations)))
       if (!book.progress && book.history.length) book.progress = book.history.reduceRight(addPractice, {})
+      if (book.progress && book.history.length && !Number.isSafeInteger(book.progress.stars)) book.progress.stars = historyStars(book.history)
     }
     return data
   } catch {
@@ -49,15 +50,88 @@ export function saveBooks(data) {
   }
 }
 
+// Stars: 3 for a question solved alone, 2 after a retry, 1 with a hint or shown steps.
+export function attemptStars(attempt) {
+  return attempt.hints || attempt.assisted ? 1 : attempt.retries ? 2 : 3
+}
+
+export function roundStars(entry) {
+  return entry.attempts.reduce((total, attempt) => total + attemptStars(attempt), 0)
+}
+
+const historyStars = history => history.reduce((total, entry) => total + roundStars(entry), 0)
+
+export function totalStars(book) {
+  return Number.isSafeInteger(book.progress?.stars) ? book.progress.stars : historyStars(book.history)
+}
+
+// Stars needed to open a place. A place stays open once it has been practised.
+export const unlockStars = { sweets: 9, cricket: 18 }
+
+export function placeOpen(book, item) {
+  return !unlockStars[item] || totalStars(book) >= unlockStars[item] ||
+    (book.progress?.places?.[item] || 0) > 0 || book.saved?.story.item === item
+}
+
+export function placeStatus(book, item) {
+  const rounds = Math.max(book.progress?.places?.[item] || 0, book.history.filter(entry => area(entry) === item).length)
+  const best = Math.max(0, ...book.history.filter(entry => area(entry) === item).map(entry => Math.floor(roundStars(entry) / 3)))
+  const open = placeOpen(book, item)
+  return { item, open, rounds, rating: rounds ? Math.max(1, best) : 0,
+    needed: open ? 0 : unlockStars[item] - totalStars(book),
+    inProgress: book.saved?.story.item === item ? book.saved.attempts.length + 1 : 0 }
+}
+
+export function openPlaces(book) {
+  return Object.keys(stories).filter(item => placeOpen(book, item))
+}
+
+const dayKey = time => new Date(time).toDateString()
+
+function daysBefore(now, n) {
+  const day = new Date(now)
+  day.setHours(12, 0, 0, 0)
+  day.setDate(day.getDate() - n)
+  return day
+}
+
+// Practice by local calendar day, for the streak, today's stars and the weekly chart.
+export function practiceDays(book, now = Date.now()) {
+  const days = new Set(book.history.map(entry => dayKey(entry.date)))
+  let start = days.has(dayKey(now)) ? 0 : 1
+  let streak = 0
+  while (days.has(dayKey(daysBefore(now, start + streak)))) streak++
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = daysBefore(now, 6 - i)
+    const rounds = book.history.filter(entry => dayKey(entry.date) === dayKey(date))
+    return { date, rounds: rounds.length, stars: historyStars(rounds),
+      alone: rounds.filter(entry => !solo(entry).hints && !solo(entry).assisted).length }
+  })
+  const sum = key => week.reduce((total, day) => total + day[key], 0)
+  return { streak, today: week[6], week, rounds: sum('rounds'), stars: sum('stars'), alone: sum('alone') }
+}
+
+// How often each method was used in the saved rounds, and where it was used last.
+export function methodUse(book) {
+  const use = {}
+  for (const entry of book.history) for (const attempt of entry.attempts) {
+    if (!attempt.method) continue
+    use[attempt.method] ||= { count: 0, item: area(entry) }
+    use[attempt.method].count++
+  }
+  return use
+}
+
 function addPractice(progress = {}, entry) {
   const item = entry.attempts[0].lesson.item
+  const stars = (progress.stars || 0) + roundStars(entry)
   const places = { ...progress.places, [item]: (progress.places?.[item] || 0) + 1 }
   const examples = { ...progress.examples }
   for (const attempt of [entry.attempts[0], entry.attempts[2]]) {
     if (attempt.hints || attempt.assisted || !attempt.equations.length || !Object.hasOwn(methods, attempt.method)) continue
     examples[attempt.method] = { lesson: attempt.lesson, equations: attempt.equations }
   }
-  return { ...progress, places, examples }
+  return { ...progress, stars, places, examples }
 }
 
 export function recordTeaching(data, method) {
@@ -83,7 +157,7 @@ export function recordRun(data, run) {
   const book = { ...books[data.active], saved: run }
   if (run?.phase === 'done') {
     const entry = { date: Date.now(), attempts: run.attempts, round: run.round, level: run.level }
-    book.progress = addPractice(book.progress, entry)
+    book.progress = addPractice({ ...book.progress, stars: totalStars(book) }, entry)
     book.history = [entry, ...book.history].slice(0, 24)
     book.saved = null
   }

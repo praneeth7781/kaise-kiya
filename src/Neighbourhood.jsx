@@ -1,7 +1,7 @@
 import React from 'react'
-import { Check, Volume2 } from 'lucide-react'
+import { Check, Lock, Volume2 } from 'lucide-react'
 import { useCopy } from './copy.js'
-import { recommendation } from './workbook.js'
+import { placeStatus, recommendation } from './workbook.js'
 
 // Chiku is a small screen with a friendly face. Moods: hello, talking, listening, thinking, curious, happy.
 const ink = '#3d46b8'
@@ -171,12 +171,15 @@ export function Neighbourhood({ story, choose, book }) {
     <Skyline />
     {Object.keys(locations).map(item => {
       const count = book.progress?.places?.[item] || 0
+      const { open, needed } = placeStatus(book, item)
       const select = () => choose(recommendation(book, item).story)
       return <button key={item} onClick={select} aria-pressed={story.item === item} aria-label={ui.stories[item].title}
-        aria-describedby={count > 0 ? visitId + item : undefined}>
+        disabled={!open} className={open ? undefined : 'locked'}
+        aria-describedby={count > 0 || !open ? visitId + item : undefined}>
         <StoryArt item={item} visited={count > 0} />
         <span>{ui.stories[item].title}
           <small className="skill">{ui.skills[item]}</small>
+          {!open && <small id={visitId + item} className="lock-note"><Lock size={12} aria-hidden />{ui.moreStars(needed)}</small>}
           {count > 0 && <small id={visitId + item}>{ui.t(count + ' बार अभ्यास', count === 1 ? '1 round' : count + ' rounds', count + ' రౌండ్లు')}</small>}
         </span>
       </button>

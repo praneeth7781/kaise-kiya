@@ -78,7 +78,7 @@ function progress(input = {}) {
     examples[id] = example(input.examples[id])
     if (input.taught?.[id]) taught[id] = true
   }
-  return { places, examples, taught }
+  return { ...(input.stars !== undefined && { stars: count(input.stars) }), places, examples, taught }
 }
 
 // Apply the same allowlist on both sides of the network. Never copy dialogue, photos or model responses.

@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Calculator, Check, ChevronDown, ChevronRight, CircleHelp, Delete, Dices,
-  Download, House, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Map, Mic, Pencil, Play, RotateCcw,
-  NotebookPen, Send, Share, Square, SquarePlus, UserRound, Volume2, VolumeX, X
+  Download, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
+  Send, Share, Square, SquarePlus, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
 import '@fontsource-variable/inter/wght.css'
@@ -14,7 +14,6 @@ import { languages, languageFor } from './languages.js'
 import { normalizeDigits } from './numbers.js'
 import { makeLesson, questionFor } from './lesson.js'
 import { createVoice, watchVoiceMode } from './voice.js'
-import { journeyAt } from './journeys.js'
 import { approaches, spokenEquation, voiceCommand } from './coaching.js'
 import {
   activeLesson, changeMethod, currentPrompt, giveHint, nextStage, phases,
@@ -22,7 +21,8 @@ import {
 } from './practice.js'
 import { useFamily } from './useFamily.js'
 import { FamilyPanel } from './Family.jsx'
-import { avatarFor, recommendation, recordRun, recordTeaching, spokenStory, suggestion } from './workbook.js'
+import { avatarFor, practiceDays, recommendation, recordRun, recordTeaching, spokenStory, suggestion } from './workbook.js'
+import { Home, Places, Reward, shuffleStory, TabBar } from './Screens.jsx'
 import { Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Avatar, AvatarPicker, LearnerNames, Profile } from './Profile.jsx'
 import { Chiku, MethodBook, Neighbourhood, StoryArt, Teaching } from './Neighbourhood.jsx'
@@ -35,6 +35,7 @@ import './style.css'
 import './neighbourhood.css'
 import './mobile.css'
 import './theme.css'
+import './screens.css'
 
 const phone = window.matchMedia('(max-width: 760px)')
 function watchPhone(notify) {
@@ -51,17 +52,7 @@ function Wave({ flip }) {
 
 function StoryOptions({ story, choose, customise, book }) {
   const ui = useCopy()
-  function shuffle() {
-    if (story.kind) {
-      const next = recommendation(book, story.item)
-      let index = 1 + Math.floor(Math.random() * 48)
-      let lesson = journeyAt(story.kind, index, next.level)
-      if (String(lesson.values) === String(story.values)) lesson = journeyAt(story.kind, ++index, next.level)
-      return choose(lesson)
-    }
-    const rate = 11 + (story.rate - 11 + 1 + Math.floor(Math.random() * 88)) % 89
-    choose(makeLesson(story.item, rate, 2 + Math.floor(Math.random() * 8)))
-  }
+  const shuffle = () => choose(shuffleStory(story, book))
   return <>
     <Neighbourhood story={story} choose={choose} book={book} />
     <div className="pick-actions">
@@ -71,7 +62,7 @@ function StoryOptions({ story, choose, customise, book }) {
   </>
 }
 
-function OpenNotebook({ story, begin, listen, speaking, changeStory, notebook, profile, children }) {
+function OpenNotebook({ story, begin, listen, speaking, children }) {
   const ui = useCopy()
   return <section className="open-notebook">
     <div className="ruled-page">
@@ -88,18 +79,10 @@ function OpenNotebook({ story, begin, listen, speaking, changeStory, notebook, p
         {ui.explainAloud}
       </button>
     </div>
-    <footer>
-      <nav className="tabbar" aria-label={ui.tabs}>
-        <button aria-current="page"><House size={18} />{ui.homeTab}</button>
-        <button onClick={changeStory} aria-label={ui.places}><Map size={19} /></button>
-        <button onClick={notebook} aria-label={ui.myNotebook}><NotebookPen size={19} /></button>
-        <button onClick={profile} aria-label={ui.profile}><UserRound size={19} /></button>
-      </nav>
-    </footer>
   </section>
 }
 
-function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn, mobile, changeStory, notebook, profile }) {
+function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn, mobile }) {
   const ui = useCopy()
   const { saved } = book
   const next = recommendation(book)
@@ -107,8 +90,7 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
   const pickUp = saved && <button className="resume" onClick={resume}>
     <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
   </button>
-  if (mobile) return <OpenNotebook story={story} begin={begin} listen={listen} speaking={speaking}
-    changeStory={changeStory} notebook={notebook} profile={profile}>
+  if (mobile) return <OpenNotebook story={story} begin={begin} listen={listen} speaking={speaking}>
     {pickUp}
     {suggested && <p className="practice-why">{suggestion(next, ui)}</p>}
   </OpenNotebook>
@@ -174,6 +156,9 @@ function Practice({ family }) {
   const [run, setRun] = useState(() => book.saved)
   const [view, setView] = useState('practice')
   const profile = view !== 'practice'
+  const placesView = mobile && view === 'places'
+  const [asking, setAsking] = useState(false)
+  const homeScreen = mobile && !run && !asking && !profile
   const notebook = mobile && view === 'notebook'
   const replacement = useRef(null)
   const [dialog, setDialog] = useState(null)
@@ -258,8 +243,8 @@ function Practice({ family }) {
   useEffect(() => () => request.current?.abort(), [])
 
   useEffect(() => {
-    document.title = 'Kaise Kiya? · ' + (notebook ? ui.myNotebook : profile ? mobile ? ui.profile : ui.myProgress : ui.pageTitle)
-  }, [profile, mobile, notebook, ui])
+    document.title = 'Kaise Kiya? · ' + (notebook ? ui.myNotebook : placesView ? ui.places : profile ? mobile ? ui.profile : ui.myProgress : ui.pageTitle)
+  }, [profile, mobile, notebook, placesView, ui])
 
   function stopAudio() {
     setReading(-1)
@@ -331,6 +316,19 @@ function Practice({ family }) {
     window.scrollTo(0, 0)
   }
 
+  function ask(selected) {
+    showDialog(null)
+    setStory(selected)
+    setView('practice')
+    setAsking(true)
+    window.scrollTo(0, 0)
+  }
+
+  function openTab(next) {
+    if (next === 'practice') setAsking(false)
+    showView(next)
+  }
+
   function startFromProfile(selected) {
     showView('practice')
     if (book.saved) resume()
@@ -346,6 +344,7 @@ function Practice({ family }) {
 
   function goHome(selected) {
     setView('practice')
+    setAsking(false)
     resetPractice(data, selected)
   }
 
@@ -551,14 +550,18 @@ function Practice({ family }) {
 
   return <CopyContext.Provider value={ui}>
     <header className="topbar"><div className="topbar-inner">
-      {mobile && profile ? backToPractice : mobile && inLesson ?
+      {mobile && inLesson ?
           <button className="lesson-back" aria-label={ui.back} onClick={() => goHome()}><X size={22} /></button> :
+        mobile && !run && !profile && asking ?
+          <button className="lesson-back" aria-label={ui.back} onClick={() => { stopAudio(); setAsking(false) }}><X size={22} /></button> :
           <button className="brand" onClick={() => goHome()} aria-label={ui.home}>
             <AudioLines size={22} />Kaise Kiya<span>?</span>
           </button>}
       {!mobile && !profile && !done && <Journey run={run} />}
       {mobile && inLesson && <button className="lesson-title" disabled={busy || listening}
-        onClick={() => showDialog('guide')}>{ui.phaseTitles[at]}<ChevronDown size={16} /></button>}
+        onClick={() => showDialog('guide')}><span>{ui.phaseTitles[at]}<ChevronDown size={16} /></span>
+        <span className="steps" role="img" aria-label={ui.stepOf(at + 1)}>{[0, 1, 2].map(i =>
+          <i key={i} className={i <= at ? 'on' : ''} />)}</span></button>}
       <div className="settings">
         <label className="language-picker">
           <Languages size={18} aria-hidden />
@@ -572,7 +575,7 @@ function Practice({ family }) {
             {Object.entries(languages).map(([code, name]) => <option key={code} lang={code} value={code}>{name}</option>)}
           </select>
         </label>
-        {(!mobile || run || profile) && <button className="sound-toggle" aria-label={data.muted ? ui.soundOn : ui.soundOff} aria-pressed={!data.muted}
+        {(!mobile || run) && <button className="sound-toggle" aria-label={data.muted ? ui.soundOn : ui.soundOff} aria-pressed={!data.muted}
           onClick={() => {
             if (!data.muted) {
               voice.current.cancelSpeech()
@@ -584,7 +587,7 @@ function Practice({ family }) {
           }}>
           {data.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>}
-        {profile && !notebook ? !mobile && backToPractice : openProfile}
+        {!mobile && (profile ? backToPractice : openProfile)}
       </div>
     </div></header>
     <main className="page">
@@ -594,19 +597,24 @@ function Practice({ family }) {
         <button className="error" disabled={busy} onClick={() => showDialog('family')}>
           {ui.syncPaused}
         </button>}
-      {profile && <Profile family={family} mobile={mobile} notebook={notebook} install={installApp}
+      {placesView && <Places book={book} story={story} ask={ask} custom={() => showDialog('custom')} />}
+      {profile && !placesView && <Profile family={family} mobile={mobile} notebook={notebook} install={installApp}
         switchBook={selectBook} open={showDialog} choose={goHome} start={startFromProfile}
         teach={teach} listen={(text, kind) => say(text, kind, true)} speaking={speaking} />}
       <div className="practice-view" hidden={profile}>
-      {done ? <>
+      {done ? mobile ? <Reward run={run} book={book} name={name} streak={practiceDays(book).streak}
+          another={advance} home={() => goHome()} teach={teach} teachMethod={teachMethod}>
+          {!dialog && <div className="command-mic">{activeMic}<span>{listening ? micStatus : teachMethod ? ui.sayTeach : ui.sayAnother}</span></div>}
+          {micError && <p className="error">{micError}</p>}
+        </Reward> : <>
         <Summary attempts={run.attempts} another={advance} home={() => goHome()}>
           <MethodBook book={book} teach={teach} />
         </Summary>
         {!dialog && <div className="command-mic">{activeMic}<span>{listening ? micStatus : teachMethod ? ui.sayTeach : ui.sayAnother}</span></div>}
         {micError && <p className="error">{micError}</p>}
       </> : <>
-        {!run ? <StoryPicker story={story} choose={chooseStory} mobile={mobile}
-          changeStory={() => showDialog('stories')} notebook={() => showView('notebook')} profile={() => showView('profile')}
+        {homeScreen ? <Home book={book} name={name} ask={ask} resume={resume} seeAll={() => openTab('places')} /> :
+          !run ? <StoryPicker story={story} choose={chooseStory} mobile={mobile}
           customise={() => showDialog('custom')} begin={startStory}
           parent={() => showDialog('family')} signedIn={!!family.id}
           book={book} resume={resume} listen={() => speaking ? stopAudio() : say(question, 'fixed', true)} speaking={speaking} teach={teach}
@@ -681,6 +689,7 @@ function Practice({ family }) {
       </div>
       {speechError && !data.muted && <p className="voice-error" role="status">{speechError}</p>}
     </main>
+    {mobile && !run && <TabBar view={profile ? view : 'practice'} go={openTab} />}
     {dialog && <Dialog title={{ guide: ui.progressLabel, stories: ui.changeStory, custom: ui.customTitle, avatar: ui.chooseAvatar, family: ui.familyTitle, methods: ui.methodTitle, teach: ui.teach,
       iosInstall: ui.install, browserInstall: ui.install, names: ui.editNames,
       erase: ui.eraseTitle, replace: ui.replaceTitle, restart: ui.restartTitle }[dialog]}
@@ -719,7 +728,7 @@ function Practice({ family }) {
         </div>
         <p className="sample">{customLesson ? questionFor(customLesson, language) : ui.range}</p>
         <button className="button primary" disabled={!customLesson || listening}
-          onClick={() => { setStory(customLesson); showDialog(null) }}>{ui.selectStory} <Check size={18} /></button>
+          onClick={() => { if (mobile) ask(customLesson); else { setStory(customLesson); showDialog(null) } }}>{ui.selectStory} <Check size={18} /></button>
       </>}
       {dialog === 'methods' && <>
         <p className="muted">{ui.methodIntro}</p>
