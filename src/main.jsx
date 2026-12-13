@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Calculator, Check, ChevronDown, ChevronRight, CircleHelp, Delete, Dices,
-  Download, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
+  Download, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, PenLine, Play, RotateCcw,
   Send, Share, Square, SquarePlus, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
@@ -23,6 +23,7 @@ import {
 import { useFamily } from './useFamily.js'
 import { FamilyPanel } from './Family.jsx'
 import { avatarFor, practiceDays, recommendation, recordRun, recordTeaching, spokenStory, suggestion } from './workbook.js'
+import { Whiteboard } from './Whiteboard.jsx'
 import { ChikuStage, Home, ListenPill, Places, Reward, Sheet, shuffleStory, SoundBars, TabBar } from './Screens.jsx'
 import { Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Avatar, AvatarPicker, LearnerNames, Profile } from './Profile.jsx'
@@ -152,7 +153,8 @@ function Practice({ family }) {
   const [interim, setInterim] = useState('')
   const [input, setInput] = useState('mic')
   const typing = input === 'text'
-  const keypad = !typing && (!mobile || input === 'pad')
+  const drawing = input === 'board'
+  const keypad = !typing && !drawing && (!mobile || input === 'pad')
   const [draft, setDraft] = useState('')
   const [checking, setChecking] = useState(false)
   const [slow, setSlow] = useState(false)
@@ -494,6 +496,14 @@ function Practice({ family }) {
   }
   submitRef.current = submit
 
+  function toggleBoard() {
+    if (!drawing) {
+      stopAudio()
+      setTimeout(() => panel.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60)
+    }
+    setInput(drawing ? 'mic' : 'board')
+  }
+
   function toggleTyping() {
     if (!typing) {
       setDraft(interim || failed?.text || draft)
@@ -661,6 +671,7 @@ function Practice({ family }) {
               {failed && <p className="error" role="alert"><CircleHelp size={18} />{failed.missingKey ? ui.missingKey : ui.retryPrompt}</p>}
               {micError && <p className="error" role="alert"><CircleHelp size={18} />{micError}</p>}
               {!listening && !busy && failed && <button className="button primary" onClick={() => submit(failed.text, failed.details)}><RotateCcw size={17} />{ui.retry}</button>}
+              {drawing && !ready && !listening && <Whiteboard submit={text => submitRef.current(text)} disabled={busy} />}
               {keypad && !ready && !listening && !busy && <NumberPad draft={draft} setDraft={setDraft} submit={submit} />}
               {typing && !ready && <form className="type-form" onSubmit={event => { event.preventDefault(); submit(draft) }}>
                 <label htmlFor="typed-turn">{ui.typeLabel}</label>
@@ -671,6 +682,9 @@ function Practice({ family }) {
                 {activeMic}
                 {mobile && <button onClick={() => setInput(keypad ? 'mic' : 'pad')} aria-expanded={keypad}
                   aria-label={ui.keypad} title={ui.keypad}><Calculator size={22} /></button>}
+                <button onClick={toggleBoard} aria-expanded={drawing} aria-label={drawing ? ui.closeBoard : ui.draw}>
+                  {drawing ? <X size={18} /> : <PenLine size={20} />}{!mobile && (drawing ? ui.closeTyping : ui.board)}
+                </button>
                 <button onClick={toggleTyping} aria-expanded={typing} aria-label={typing ? ui.closeTyping : ui.type}>
                   {typing ? <X size={18} /> : <Keyboard size={21} />}{!mobile && (typing ? ui.closeTyping : ui.type)}
                 </button>

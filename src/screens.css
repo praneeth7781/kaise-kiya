@@ -308,7 +308,10 @@
 
   .lesson .voice-panel { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 10px; width: auto; margin: 0 -16px; padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
     background: linear-gradient(#f7f7f800, #f7f7f8 22px); }
-  .lesson .voice-panel:has(.type-form, .number-pad) { position: static; }
+  .lesson .voice-panel:has(.type-form, .number-pad, .whiteboard) { position: static; }
+  .lesson .input-methods button:not(.mic) { flex-basis: 48px; min-width: 0; padding: 0; }
+  .lesson .input-methods .mic span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .whiteboard canvas { height: clamp(240px, 38dvh, 360px); }
   .lesson .voice-panel .reply { order: -2; display: flex; align-items: flex-end; gap: 8px; padding: 0; text-align: start; background: none; border: 0; box-shadow: none; }
   .reply-text { flex: 1; min-width: 0; margin-bottom: 8px; padding: 11px 14px; background: #fff; border: 1px solid var(--line); border-radius: 18px 18px 18px 6px; box-shadow: var(--card-shadow); }
   .reply-text p { margin: 0; font-size: .95rem; line-height: 1.42; font-weight: 500; }
@@ -365,3 +368,19 @@
 @keyframes stage-lean { 50% { transform: rotate(4deg) translateY(-2px); } }
 @keyframes mic-glow { from { transform: scale(1); opacity: .3; } to { transform: scale(1.1, 1.35); opacity: 0; } }
 @keyframes pill-wave { from { transform: scaleY(.22); } to { transform: scaleY(1); } }
+
+/* Whiteboard: draw the working with a finger or pencil */
+.whiteboard { display: grid; gap: 10px; text-align: start; }
+.board-tools { display: flex; align-items: center; gap: 8px; }
+.board-mode { display: flex; padding: 3px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.board-mode button { display: grid; place-items: center; width: 40px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--muted); }
+.board-mode button[aria-pressed=true] { background: #efeff1; color: var(--ink); }
+.board-hint { flex: 1; min-width: 0; font-size: .82rem; color: var(--muted); }
+.board-icon { display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
+.board-icon:disabled { opacity: .4; }
+.whiteboard canvas { display: block; width: 100%; height: 300px; border: 1px solid var(--line); border-radius: 18px; cursor: crosshair; touch-action: none;
+  background: #fff repeating-linear-gradient(to bottom, transparent 0 47px, #eef0f4 47px 48px); box-shadow: var(--card-shadow); }
+.whiteboard canvas.erasing { cursor: cell; }
+.whiteboard .error { margin: 0; }
+.board-send { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; }
+.board-send .spin { animation: spin 1s linear infinite; }
