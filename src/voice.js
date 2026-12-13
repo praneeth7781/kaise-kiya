@@ -369,8 +369,8 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  async function speak(text, kind = 'fixed', { onDone, audioTag } = {}) {
-    const script = JSON.stringify({ text, language, provider, audioTag: provider === 'elevenlabs' ? audioTag : undefined })
+  async function speak(text, kind = 'fixed', { onDone, audioTag, moment } = {}) {
+    const script = JSON.stringify({ text, language, provider, ...(provider === 'elevenlabs' && { audioTag, moment }) })
     if (!text || pending?.script === script) return
     if (session) cancelListening()
     cancelSpeech()

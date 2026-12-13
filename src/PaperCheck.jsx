@@ -103,18 +103,21 @@ export function PaperCheck({ ref, lesson, session, say, disabled }) {
 
   const result = confirmed && checkPaper(lines, lesson, session)
   const message = result ? comparison(result, t) : ''
+  function announce(check, replay = false) {
+    const moment = check.status === 'agrees' ? 'notebookMatches' : 'compareNotebook'
+    say(spokenEquation(comparison(check, t), ui.language), 'tutor', replay, { moment })
+  }
   useImperativeHandle(ref, () => ({
     correct(text) {
       if (!result || session.hearing || (!session.ready && session.history.length)) return false
       const corrected = correctPaper(lines, result, text, ui.language)
       if (corrected === undefined) return false
       if (corrected === null) {
-        say(spokenEquation(message, ui.language), 'tutor')
+        announce(result)
         return true
       }
       setLines(corrected)
-      const next = comparison(checkPaper(corrected, lesson, session), t)
-      say(spokenEquation(next, ui.language), 'tutor')
+      announce(checkPaper(corrected, lesson, session))
       return true
     }
   }))
@@ -144,11 +147,11 @@ export function PaperCheck({ ref, lesson, session, say, disabled }) {
           onChange={event => { setLines(event.target.value); setConfirmed(false) }}/></label>
       {!confirmed && <button className="button secondary" disabled={disabled || !lines.trim()} onClick={() => {
         setConfirmed(true)
-        say(spokenEquation(comparison(checkPaper(lines, lesson, session), t), ui.language), 'tutor')
+        announce(checkPaper(lines, lesson, session))
       }}><Check size={18}/>{t('हाँ, यही लिखा है', 'These are my lines', 'అవును, ఇలాగే రాశాను')}</button>}
     </>}
     {message && <div role="status" className="reply"><p>{message}</p>
-      <button className="listen-link" disabled={disabled} aria-label={ui.replay} onClick={() => say(spokenEquation(message, ui.language), 'tutor', true)}>
+      <button className="listen-link" disabled={disabled} aria-label={ui.replay} onClick={() => announce(result, true)}>
         <Volume2 size={18}/></button></div>}
   </section>
 }

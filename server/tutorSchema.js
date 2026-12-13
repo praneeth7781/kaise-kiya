@@ -1,7 +1,7 @@
 import { isLanguage, languages } from '../src/languages.js'
 import { validLesson, product, isStep, isAnswer } from '../src/lesson.js'
 import { calculate } from './calculator.js'
-import { audioTags } from '../src/audioTags.js'
+import { audioTags, deliveries, supportTags } from '../src/audioTags.js'
 
 const text = { type: 'string' }
 const nullableText = { type: ['string', 'null'] }
@@ -281,8 +281,8 @@ export function checkedTurn(result, { transcript, context, language }, checks) {
     requireTurn(transcript.includes(result.answer.quote), 'Quote the new answer from the current turn.')
   }
   checkCompletion(result, steps, checks, ids, context.lesson)
-  const audioTag = result.ready || (result.audioTag === 'curious' && !steps.some(s => s.status === 'error'))
-    ? result.audioTag : null
+  const choices = result.ready ? audioTags : steps.some(s => s.status === 'error') ? supportTags : deliveries.question
+  const audioTag = choices.includes(result.audioTag) ? result.audioTag : null
   return { prompt: result.prompt, ...(audioTag && { audioTag }), ...(language && {
     translations: result.translations,
     alternatePrompt: result.translations[language === 'en' ? 'hi' : 'en']

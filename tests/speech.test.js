@@ -176,3 +176,32 @@ test('slow synthesis is aborted', async () => {
   })
   assert.equal((await invoke(speech)).status, 504)
 })
+
+test('Sol can direct local speech but cannot rewrite lines or make light of a child’s mistake', async () => {
+  const calls = [], directed = []
+  const env = { OPENAI_API_KEY: 'sol', ELEVENLABS_API_KEY: 'eleven', ELEVENLABS_ENABLED: 'true' }
+  const speech = createSpeechMiddleware({ env, fetchImpl: async (url, options) => {
+    const body = JSON.parse(options.body)
+    if (url.includes('elevenlabs.io')) {
+      calls.push(body.text)
+      return new Response('mp3')
+    }
+    directed.push(JSON.parse(body.input))
+    assert.equal(body.store, false)
+    const text = ['giggles', 'giggles', 'reassuring', 'plain', '[shouts] Bad!'][directed.length - 1]
+    if (!text) throw new Error('offline')
+    return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ text }] }] })
+  } })
+  const line = { language: 'en', text: 'Let’s look again.' }
+  for (const moment of ['childTaughtChiku', 'retry', 'retry', 'question', 'solved', 'needsHelp'])
+    assert.equal((await invoke(speech, { ...line, moment })).status, 200)
+  assert.deepEqual(calls, ['[giggles] ' + line.text, line.text, '[reassuring] ' + line.text, line.text, line.text, line.text])
+  assert.deepEqual(directed[1], { moment: 'retry', line: line.text })
+  for (const bad of [{ moment: '__proto__' }, { moment: ['solved'] }, { moment: 'retry', audioTag: 'giggles' }])
+    assert.equal((await invoke(speech, { ...line, ...bad })).status, 400)
+  await invoke(speech, { ...line, audioTag: 'thoughtful' })
+  delete env.OPENAI_API_KEY
+  await invoke(speech, { ...line, moment: 'question' })
+  assert.deepEqual(calls.slice(-2), ['[thoughtful] ' + line.text, line.text])
+  assert.equal(directed.length, 6)
+})

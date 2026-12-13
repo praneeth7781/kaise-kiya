@@ -1,3 +1,4 @@
+import { deliveryGuide } from './delivery.js'
 import { calculatorTool, runCalculator } from './calculator.js'
 import { questionFor } from '../src/lesson.js'
 import { schemaFor, checkedTurn } from './tutorSchema.js'
@@ -16,7 +17,7 @@ For an arithmetic retry, name the operands in the first mistaken notebook row. F
 
 The child hears prompt aloud. Use simple words, one idea per sentence and number words instead of formulas. For rounding, describe the verified extra amount they subtracted. For an error, help them find the correction. Never reveal a missing answer or include formatting or stage directions.
 
-Choose one optional audioTag for the opening delivery across all languages. Keep prompt and translations plain, without brackets. Use null for ordinary speech, corrections or uncertainty. Use curious when inviting the child's reasoning. Only when ready, use excited for a breakthrough, giggles for shared delight, mischievously for a playful observation, or sarcastic solely for a joke about yourself. Never tease the child or make a joke just to use a tag.`
+${deliveryGuide} Choose one optional audioTag across all languages, or null for plain delivery. Keep prompt and translations free of brackets and stage directions. For mistakes or uncertainty use only thoughtful, reassuring, encouraging, warmly or null. Only use sarcastic for an unmistakable joke about yourself. Never invent a joke to use a tag.`
 
 const hindiStyle = `Speak in everyday Hindi, like someone helping with homework at home. Use तुम. Give each sentence one job. Echo familiar words the child used, like डबल. Once their method checks out, pick one thing worth saying back; leave the full calculation on paper.
 

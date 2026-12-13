@@ -118,9 +118,9 @@ async function withHint(run, { signal, language } = {}) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(3500)])
     })
     if (!response.ok) return run
-    const { hint } = await response.json()
+    const { hint, audioTag } = await response.json()
     if (!hint) return run
-    return { ...run, coach: { ...coach, feedback: { language, hint } } }
+    return { ...run, coach: { ...coach, feedback: { language, hint, audioTag } } }
   } catch {
     return run
   }

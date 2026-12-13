@@ -7,7 +7,7 @@ import { changeMethod, currentPrompt, giveHint, nextStage, startRun, takeTurn, v
 import { loadBooks, recommendation, recordRun, spokenStory } from '../src/workbook.js'
 import { calculate, runCalculator } from '../server/calculator.js'
 import { checkedTurn } from '../server/tutorSchema.js'
-import { lessonAudioTag } from '../src/audioTags.js'
+import { lessonDelivery, teachingDelivery } from '../src/audioTags.js'
 import { makeJourney } from '../src/journeys.js'
 
 const mango = makeLesson('mangoes', 48, 3)
@@ -23,6 +23,8 @@ test('guided subtraction responds to the attempt, a request for help and a corre
   const help = await local(wrong, 'I don’t know.')
   assert.match(currentPrompt(help, 'en'), /40 from 100.*7 more/)
   assert.doesNotMatch(currentPrompt(help, 'en'), /53/)
+  assert.equal(lessonDelivery(wrong).moment, 'retry')
+  assert.equal(lessonDelivery(help).moment, 'repeatedDifficulty')
   assert.equal(help.coach.index, 1)
   assert.equal(help.retries, 1)
   assert.equal(help.hints, 1)
@@ -37,12 +39,14 @@ test('a generated clue cannot advance work and a failed clue still gives local f
   const options = { language: 'en', signal: new AbortController().signal }
   let calls = 0
   t.mock.method(globalThis, 'fetch', async () => ++calls === 1
-    ? Response.json({ hint: 'Try counting up from 35. How far is it to 100?', ready: true })
+    ? Response.json({ hint: 'Try counting up from 35. How far is it to 100?', audioTag: 'thoughtful', ready: true })
     : Response.error())
   const wrong = await takeTurn(run, '60', {}, options)
   assert.match(currentPrompt(wrong, 'en'), /60 is too low.*counting up/)
   assert.doesNotMatch(currentPrompt(wrong, 'hi'), /counting up/)
   assert.equal(wrong.session.ready, false)
+  assert.deepEqual(lessonDelivery(wrong, 'en'), { audioTag: 'thoughtful' })
+  assert.equal(lessonDelivery(wrong, 'hi').audioTag, undefined)
   const stuck = await takeTurn(wrong, 'I am stuck', {}, options)
   assert.match(currentPrompt(stuck, 'en'), /30 from 100.*5 more/)
   const correct = await takeTurn(stuck, '65', {}, options)
@@ -56,16 +60,22 @@ async function turns(run, ...texts) {
   return run
 }
 
-test('delivery follows the current lesson prompt, including local questions and notation retries', async () => {
+test('delivery describes the active task and never reuses praise for a new question or mistake', async () => {
   const start = startRun(mango)
-  assert.equal(lessonAudioTag(await local(start, '144')), 'curious')
+  assert.equal(lessonDelivery(start).moment, 'question')
+  assert.equal(lessonDelivery(await local(start, '144')).moment, 'explainMethod')
   const solved = await local(start, doubling)
-  assert.equal(lessonAudioTag(solved), 'excited')
-  const session = { ...solved.session, localChecks: false, audioTag: 'giggles' }
+  assert.equal(lessonDelivery(solved).moment, 'solved')
+  assert.equal(lessonDelivery({ ...solved, retries: 1 }).moment, 'recovered')
+  const session = { ...solved.session, localChecks: false, audioTag: 'excited' }
   const run = { ...solved, session }
-  assert.equal(lessonAudioTag(run), 'giggles')
-  assert.equal(lessonAudioTag({ ...run, notation: { pending: true } }), 'curious')
-  assert.equal(lessonAudioTag({ ...run, notation: { pending: true, feedback: 'result' } }), undefined)
+  assert.deepEqual(lessonDelivery(run), { audioTag: 'excited' })
+  assert.deepEqual(lessonDelivery({ ...run, notation: { pending: true } }), { moment: 'writeStep' })
+  assert.deepEqual(lessonDelivery({ ...run, notation: { pending: true, feedback: 'result' } }), { moment: 'retry' })
+  assert.deepEqual(lessonDelivery({ ...run, pendingNumber: true }), {})
+  assert.equal(teachingDelivery({ phase: 'explain', feedback: 'hint' }).moment, 'needsHelp')
+  assert.equal(teachingDelivery({ phase: 'explain', feedback: 'choice' }).moment, 'retry')
+  assert.equal(teachingDelivery({ phase: 'done' }).moment, 'childTaughtChiku')
 })
 
 test('a damaged checkpoint does not prevent another learner from resuming', async () => {

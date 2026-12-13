@@ -14,7 +14,7 @@ import { languages, languageFor } from './languages.js'
 import { normalizeDigits } from './numbers.js'
 import { makeLesson, questionFor } from './lesson.js'
 import { createVoice, watchVoiceMode } from './voice.js'
-import { lessonAudioTag } from './audioTags.js'
+import { lessonDelivery, teachingDelivery } from './audioTags.js'
 import { approaches, spokenEquation, voiceCommand } from './coaching.js'
 import {
   activeLesson, changeMethod, currentPrompt, nextStage, phases,
@@ -249,12 +249,12 @@ function Practice({ family }) {
     setDialog(null)
   }
 
-  function say(text, kind = 'fixed', replay = false, audioTag) {
+  function say(text, kind = 'fixed', replay = false, delivery = kind === 'fixed' ? { moment: 'question' } : {}) {
     setReading(-1)
     setSpeechError('')
     if (replay && data.muted) setData(value => ({ ...value, muted: false }))
     setSpoken(text)
-    if (!data.muted || replay) voice.current.speak(text, kind, { audioTag })
+    if (!data.muted || replay) voice.current.speak(text, kind, delivery)
   }
 
   function readStep(index, all) {
@@ -272,15 +272,14 @@ function Practice({ family }) {
 
   function announce(next, replay = false) {
     if (!next) return say(question, 'fixed', replay)
-    if (next.phase === 'done') return say(ui.finishedPrompt, 'fixed', replay, lessonAudioTag(next))
+    if (next.phase === 'done') return say(ui.finishedPrompt, 'fixed', replay, lessonDelivery(next, language))
     const kind = next.session.hearing ? 'hearing' : next.session.history.length ? 'tutor' : 'fixed'
     const cue = !replay && next.session.ready && !next.notation?.pending ? ' ' + ui.nextCue : ''
-    say(currentPrompt(next, language) + cue, kind, replay, lessonAudioTag(next))
+    say(currentPrompt(next, language) + cue, kind, replay, lessonDelivery(next, language))
   }
 
   function announceTeaching(next, replay = false) {
-    const audioTag = next.phase === 'done' ? 'giggles' : next.feedback ? undefined : 'curious'
-    say(teachingPrompt(next, language), 'tutor', replay, audioTag)
+    say(teachingPrompt(next, language), 'tutor', replay, teachingDelivery(next))
   }
 
   function apply(next, announceTurn = true) {
@@ -461,7 +460,7 @@ function Practice({ family }) {
       resetControls()
       return apply(changeMethod(run, command))
     }
-    if (command === 'next') return say(ui.methodFirst, 'tutor')
+    if (command === 'next') return say(ui.methodFirst, 'tutor', false, { moment: 'explainMethod' })
 
     const controller = new AbortController()
     request.current = controller
@@ -477,7 +476,7 @@ function Practice({ family }) {
     } catch (error) {
       if (request.current !== controller) return
       setFailed({ text, details, missingKey: error?.code === 'not_configured' })
-      say(ui.retryPrompt)
+      say(ui.retryPrompt, 'tutor', false, { moment: 'retry' })
     } finally {
       clearTimeout(deadline)
       clearTimeout(offerHelp)

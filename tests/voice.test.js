@@ -503,6 +503,22 @@ test('only ElevenLabs caches distinct deliveries, and failed synthesis speaks pl
   voice.destroy()
 })
 
+test('local delivery context affects ElevenLabs replays only', async () => {
+  const { Audio } = makePlayers()
+  const calls = []
+  const { voice } = harness({ Audio, fetch: async (_, options) => {
+    calls.push(JSON.parse(options.body))
+    return new Response('mp3')
+  } }, 'en')
+  for (const provider of ['sarvam', 'elevenlabs']) {
+    voice.setProvider(provider)
+    for (const moment of ['solved', 'recovered', 'recovered'])
+      await voice.speak('That works!', 'tutor', { moment })
+  }
+  assert.deepEqual(calls.map(c => c.moment), [undefined, 'solved', 'recovered'])
+  voice.destroy()
+})
+
 test('ElevenLabs uses its own voice for fixed prompts and never replays Sarvam audio', async () => {
   const {Audio, players} = makePlayers()
   const calls = []

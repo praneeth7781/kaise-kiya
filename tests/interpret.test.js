@@ -71,7 +71,7 @@ function harness(provider, settings = {}) {
   return { requests, endpoints, invoke: (body, headers) => invoke(middleware, body, headers) }
 }
 
-test('coaching uses the real checkpoint, withholds the result and returns only a clue', async () => {
+test('guided feedback accepts supportive delivery but filters laughter, inline cues and answers', async () => {
   const headers = { 'x-lesson-task': 'coach' }
   const body = { lesson: makeJourney('notebooks', [100, 25, 22]), method: 'bill', index: 1,
     language: 'en', wrong: 50, repeated: false }
@@ -80,14 +80,17 @@ test('coaching uses the real checkpoint, withholds the result and returns only a
     const input = JSON.parse(request.input)
     assert.equal(input.step, '100 − 47')
     assert.equal(input.direction, 'too low')
-    return response({ type: 'message', content: [{ text: n === 1 ? clue : 'Did you get fifty-three?' }] })
+    const hint = [clue, clue, 'Did you get fifty-three?', '[giggles] ' + clue][n - 1]
+    return response(message({ hint, audioTag: n === 2 ? 'giggles' : 'thoughtful' }))
   })
+  assert.deepEqual((await h.invoke(body, headers)).payload, { hint: clue, audioTag: 'thoughtful' })
   assert.deepEqual((await h.invoke(body, headers)).payload, { hint: clue })
+  assert.deepEqual((await h.invoke(body, headers)).payload, { hint: null })
   assert.deepEqual((await h.invoke(body, headers)).payload, { hint: null })
   for (const patch of [{ index: 3 }, { wrong: 53 }, { method: 'other' }, { language: 'unknown' }]) {
     assert.equal((await h.invoke({ ...body, ...patch }, headers)).status, 400)
   }
-  assert.equal(h.requests.length, 2)
+  assert.equal(h.requests.length, 4)
 })
 
 test('the model decides the reply to a bare answer without inventing a calculation', async () => {
