@@ -1,5 +1,5 @@
 import { translator } from './languages.js'
-import { identifyMethod, allMethods, approaches, coachingStart, coachPrompt, coachReply, nextQuestions } from './coaching.js'
+import { identifyMethod, allMethods, approaches, coachingStart, coachPrompt, coachReply, nextQuestions, voiceCommand } from './coaching.js'
 import { createSession, hearingPrompt, respond } from './reasoning.js'
 import { localFeedback, localTurn } from './localTurn.js'
 import { notationPrompt } from './notation.js'
@@ -92,11 +92,12 @@ export function changeMethod(run, method) {
 export function giveHint(run) {
   if (run.session.ready || run.pendingNumber || run.session.hearing) return run
   const lesson = activeLesson(run)
-  if (run.coach) {
-    return { ...run, hints: run.hints + 1, coach: { ...run.coach, mode: 'hint' } }
+  if (run.coach || !run.session.steps.length) {
+    const method = run.method || (lesson.kind && approaches(lesson)[0]) || (lesson.rate % 10 >= 7 ? 'round' : 'add')
+    const next = run.coach ? run : changeMethod(run, method)
+    return { ...next, hints: run.hints + 1, switches: run.switches || 0,
+      coach: { ...next.coach, mode: 'hint', wrong: null, repeated: next.coach.mode === 'hint', feedback: null } }
   }
-  const method = run.method || (lesson.kind && approaches(lesson)[0]) || (lesson.rate % 10 >= 7 ? 'round' : 'add')
-  if (!run.session.steps.length) return { ...changeMethod(run, method), hints: run.hints + 1, switches: run.switches || 0 }
   return { ...run, hints: run.hints + 1, session: { ...run.session, showHint: true } }
 }
 
@@ -106,18 +107,38 @@ function recordError(run, expression, given, expected) {
   return { ...run, errors, retries: run.retries + 1 }
 }
 
+async function withHint(run, { signal, language } = {}) {
+  const { coach } = run
+  if (!signal || !coach || run.pendingNumber || coach.mode !== 'hint') return run
+  const { index, method, wrong, repeated } = coach
+  try {
+    const response = await fetch('/api/interpret', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lesson-Task': 'coach' },
+      body: JSON.stringify({ lesson: activeLesson(run), method, index, language, wrong: wrong ?? null, repeated: !!repeated }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3500)])
+    })
+    if (!response.ok) return run
+    const { hint } = await response.json()
+    if (!hint) return run
+    return { ...run, coach: { ...coach, feedback: { language, hint } } }
+  } catch {
+    return run
+  }
+}
+
 export async function takeTurn(run, text, details, options) {
   if (run.session.ready || run.phase === 'done') return run
   const lesson = activeLesson(run)
   const uncertain = details?.uncertainNumbers?.length
+  if (!uncertain && voiceCommand(text) === 'hint') return withHint(giveHint(run), options)
   if (run.coach) {
     if (uncertain) return { ...run, pendingNumber: true }
     const coach = coachReply(run.coach, text, options?.language)
     if (coach) {
       const ready = coach.index === coach.plan.length
       const step = run.coach.plan[run.coach.index]
-      return { ...recordError(run, step.expression, coach.wrong, step.value), coach, pendingNumber: false,
-        session: { ...run.session, ready, lastUtterance: text } }
+      return withHint({ ...recordError(run, step.expression, coach.wrong, step.value), coach, pendingNumber: false,
+        session: { ...run.session, ready, lastUtterance: text } }, options)
     }
   }
   const session = (!uncertain && localTurn(lesson, text, run.session, options?.language)) ||

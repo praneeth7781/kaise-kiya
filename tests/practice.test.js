@@ -8,10 +8,48 @@ import { loadBooks, recommendation, recordRun, spokenStory } from '../src/workbo
 import { calculate, runCalculator } from '../server/calculator.js'
 import { checkedTurn } from '../server/tutorSchema.js'
 import { lessonAudioTag } from '../src/audioTags.js'
+import { makeJourney } from '../src/journeys.js'
 
 const mango = makeLesson('mangoes', 48, 3)
 const rounding = 'तीन किलो पचास के भाव से डेढ़ सौ, हर किलो दो रुपये सस्ता है, इसलिए कुल छह घटाए।'
 const doubling = '48 ka double 96 hua phir 48 jode toh 144 hue'
+
+test('guided subtraction responds to the attempt, a request for help and a correction separately', async () => {
+  const bill = changeMethod(startRun(makeJourney('notebooks', [100, 25, 22])), 'bill')
+  const change = await local(bill, '47')
+  const wrong = await local(change, '50')
+  assert.match(currentPrompt(wrong, 'en'), /50 is too low.*50 plus 47 makes 97/)
+  assert.match(currentPrompt(await local(change, '60'), 'en'), /60 is too high/)
+  const help = await local(wrong, 'I don’t know.')
+  assert.match(currentPrompt(help, 'en'), /40 from 100.*7 more/)
+  assert.doesNotMatch(currentPrompt(help, 'en'), /53/)
+  assert.equal(help.coach.index, 1)
+  assert.equal(help.retries, 1)
+  assert.equal(help.hints, 1)
+  assert.equal(nextStage(help), help)
+  assert.ok((await local(help, '53')).session.ready)
+  for (const phrase of ["I don't know", 'I am stuck', 'pata nahi', 'मुझे नहीं पता', 'నాకు తెలియదు'])
+    assert.equal(voiceCommand(phrase), 'hint')
+})
+
+test('a generated clue cannot advance work and a failed clue still gives local feedback', async t => {
+  const run = changeMethod(startRun(makeJourney('notebooks', [100, 35, 20])), 'wallet')
+  const options = { language: 'en', signal: new AbortController().signal }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => ++calls === 1
+    ? Response.json({ hint: 'Try counting up from 35. How far is it to 100?', ready: true })
+    : Response.error())
+  const wrong = await takeTurn(run, '60', {}, options)
+  assert.match(currentPrompt(wrong, 'en'), /60 is too low.*counting up/)
+  assert.doesNotMatch(currentPrompt(wrong, 'hi'), /counting up/)
+  assert.equal(wrong.session.ready, false)
+  const stuck = await takeTurn(wrong, 'I am stuck', {}, options)
+  assert.match(currentPrompt(stuck, 'en'), /30 from 100.*5 more/)
+  const correct = await takeTurn(stuck, '65', {}, options)
+  assert.equal(correct.coach.index, 1)
+  assert.equal(calls, 2)
+  assert.doesNotMatch(currentPrompt(correct, 'en'), /too low|counting up/)
+})
 const local = (run, text, details) => takeTurn(run, text, details, { tutor: () => assert.fail(text + ' called the model') })
 async function turns(run, ...texts) {
   for (const text of texts) run = await local(run, text)

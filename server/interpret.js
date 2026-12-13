@@ -2,6 +2,7 @@ import { reply, readJson, checkJsonPost } from './http.js'
 import { validTutorRequest } from './tutorSchema.js'
 import { tutorTurn } from './tutor.js'
 import { extract, validExtraction } from './extract.js'
+import { coachingHint, hintStep } from './coachingHint.js'
 
 export function createInterpretMiddleware({
   apiKey,
@@ -31,9 +32,11 @@ export function createInterpretMiddleware({
       } catch (error) {
         return error.status === 413 ? fail(413, 'request_too_large') : fail(400, 'invalid_request')
       }
-      if (!(task ? validExtraction(task, body) : validTutorRequest(body))) return fail(400, 'invalid_request')
+      const step = task === 'coach' ? hintStep(body) : null
+      if (!step && !(task ? validExtraction(task, body) : validTutorRequest(body))) return fail(400, 'invalid_request')
       deadline = setTimeout(() => controller.abort(), timeoutMs)
       const options = { apiKey, model, fetchImpl, signal: controller.signal }
+      if (step) return reply(response, 200, await coachingHint(body, step, options))
       const turn = task ? await extract(task, body, options) : await tutorTurn(body, options)
       return reply(response, 200, turn)
     } catch (error) {

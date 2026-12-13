@@ -40,7 +40,7 @@ export function schemaFor(language) {
   return record({ ...tutorSchema.properties, translations: record(Object.fromEntries(others.map(code => [code, text]))) })
 }
 
-const scripts = {
+export const scripts = {
   hi: value => /[अ-ह]/u.test(value) && !/\p{Script=Telugu}/u.test(value),
   te: value => /[అ-హ]/u.test(value) && !/\p{Script=Devanagari}/u.test(value),
   en: value => /[a-z]/i.test(value) && !/[\p{Script=Devanagari}\p{Script=Telugu}]/u.test(value)

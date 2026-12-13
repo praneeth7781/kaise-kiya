@@ -17,7 +17,7 @@ import { createVoice, watchVoiceMode } from './voice.js'
 import { lessonAudioTag } from './audioTags.js'
 import { approaches, spokenEquation, voiceCommand } from './coaching.js'
 import {
-  activeLesson, changeMethod, currentPrompt, giveHint, nextStage, phases,
+  activeLesson, changeMethod, currentPrompt, nextStage, phases,
   startRun, takeTurn, visibleRows
 } from './practice.js'
 import { useFamily } from './useFamily.js'
@@ -402,11 +402,6 @@ function Practice({ family }) {
     voice.current.start(data.autoStop)
   }
 
-  function hint() {
-    stopAudio()
-    apply(giveHint(run))
-  }
-
   function teach(method) {
     const next = startTeaching(method, book)
     if (!next) return
@@ -461,7 +456,6 @@ function Practice({ family }) {
     }
     if (command === 'next' && (done || ready)) return advance()
     if (done || ready) return announce(run)
-    if (command === 'hint') return hint()
     if (command === 'change') return showDialog('methods')
     if (approaches(lesson).includes(command)) {
       resetControls()
@@ -585,7 +579,7 @@ function Practice({ family }) {
         onClick={() => announce(run, true)}><Volume2 size={20} /></button>}
   </div>
   const helpTools = run && !listening && !busy && canHelp && <div className="tools">
-    <button className="listen-link" onClick={hint}><Lightbulb size={18} />{ui.hint}</button>
+    <button className="listen-link" onClick={() => submit('hint')}><Lightbulb size={18} />{ui.hint}</button>
     <button className="text-button" onClick={() => showDialog('methods')}><ListOrdered size={17} />{run.coach ? ui.changeMethod : ui.stepByStep}</button>
   </div>
 

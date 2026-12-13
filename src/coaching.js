@@ -145,7 +145,31 @@ export function coachPrompt(lesson, coach, previous, language = 'hi') {
     const value = product(lesson)
     return t('हाँ, ' + say(value) + ' हुए। तुमने सारे कदम पूरे कर लिए।', `Yes, it’s ${value}. You’ve finished all the steps!`, `అవును, ${value}. అన్ని దశలూ పూర్తి చేశావు!`)
   }
-  if (mode === 'hint' || coach.wrong != null) return current.hint + ' ' + current.prompt
+  if (mode === 'hint' || coach.wrong != null) {
+    const { wrong, feedback } = coach
+    const lead = wrong == null
+      ? t('चलो, इसे थोड़ा आसान बनाते हैं।', 'Let’s break it down.', 'సరే, చిన్న చిన్న దశల్లో చేద్దాం.')
+      : wrong < current.value
+        ? t(`${say(wrong)} से ज़्यादा होगा।`, `${wrong} is too low.`, `${wrong} కంటే ఎక్కువ రావాలి.`)
+        : t(`${say(wrong)} से कम होगा।`, `${wrong} is too high.`, `${wrong} కంటే తక్కువ రావాలి.`)
+    if (feedback?.language === language) return lead + ' ' + feedback.hint
+    const subtraction = /^(\d+) − (\d+)$/.exec(current.expression)
+    if (subtraction) {
+      const [, total, part] = subtraction.map(Number)
+      if (wrong != null && !coach.repeated && wrong + part !== current.value) {
+        return lead + ' ' + t(
+          `${say(wrong)} में ${say(part)} जोड़ो तो ${say(wrong + part)} होते हैं। ${say(total)} तक पहुँचने के लिए क्या बदलोगे?`,
+          `${wrong} plus ${part} makes ${wrong + part}. What number plus ${part} would make ${total}?`,
+          `${wrong}కి ${part} కలిపితే ${wrong + part} వస్తుంది. ${part}కి ఎంత కలిపితే ${total} వస్తుంది?`)
+      }
+      const ones = part % 10
+      if (part > 10 && ones) return lead + ' ' + t(
+        `पहले ${say(total)} में से ${say(part - ones)} घटाओ, फिर ${say(ones)} और। कितने बचे?`,
+        `Take ${part - ones} from ${total}, then take away ${ones} more. How much is left?`,
+        `${total} నుంచి ముందు ${part - ones}, తర్వాత ${ones} తీసేయి. ఎంత మిగిలింది?`)
+    }
+    return lead + ' ' + current.hint + ' ' + current.prompt
+  }
   if (mode === 'number') return t('बस इस कदम का जवाब बोलो। ', 'Just give the answer for this step. ', 'ఈ దశకు జవాబు మాత్రమే చెప్పు. ') + current.prompt
   if (mode !== 'intro' || !previous) return current.prompt
   if (lesson.kind) {
@@ -183,7 +207,7 @@ export function coachPrompt(lesson, coach, previous, language = 'hi') {
 export function coachReply(coach, text, language) {
   const current = coach.plan[coach.index]
   const numbers = readNumbers(text, language)
-  if (!numbers.length) return { ...coach, wrong: null, mode: 'number' }
+  if (!numbers.length) return { ...coach, wrong: null, feedback: null, mode: 'number' }
   const value = numbers.at(-1).value
   if (numbers.length > 1 && !/కాదు|సారీ|नहीं|मतलब|nahi|sorry/iu.test(text)) {
     const operands = readNumbers(current.expression).map(n => n.value)
@@ -194,15 +218,17 @@ export function coachReply(coach, text, language) {
       if (!text.includes('=') || lhs !== current.expression.replace(/\s/g, '')) return null
     }
   }
-  if (value !== current.value) return { ...coach, wrong: value, mode: 'hint' }
+  if (value !== current.value) return { ...coach, wrong: value, repeated: coach.wrong != null || coach.mode === 'hint', feedback: null, mode: 'hint' }
   const index = coach.index + 1
   const equation = current.expression + (current.expression.endsWith('→') ? ' ' : ' = ') + value
   const rows = [...coach.rows, { quote: text, equation }]
-  return { ...coach, index, rows, mode: 'step', wrong: null }
+  return { ...coach, index, rows, mode: 'step', wrong: null, repeated: false, feedback: null }
 }
 
 export function voiceCommand(text) {
   const phrase = text.toLowerCase().replace(/[?।.!,]/gu, '').trim()
+  if (/^(?:i(?: really)? (?:don['’]?t know|do not know|don['’]?t understand|have no idea)|i(?:['’]?m| am) (?:not sure|stuck)|no idea|not sure|idk)$/u.test(phrase)) return 'hint'
+  if (/^(?:(?:mujhe )?(?:pata nahin?|nahin? pata|samajh nahi aaya)(?: hai)?|(?:मुझे )?(?:नहीं पता|पता नहीं)(?: है)?|నాకు (?:తెలియదు|తెలీదు))$/u.test(phrase)) return 'hint'
   for (const [id, label] of Object.entries(journeyLabels('en'))) {
     if (phrase === label.toLowerCase() || phrase === allMethods[id]) return id
   }
