@@ -238,8 +238,8 @@ function Practice({ family }) {
       }
     })
     voice.current = audio
-    const stopWatching = watchVoiceMode(enabled => {
-      audio.setSarvam(enabled)
+    const stopWatching = watchVoiceMode(provider => {
+      audio.setProvider(provider)
       setReading(-1)
       setSpeechError('')
     })

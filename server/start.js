@@ -9,10 +9,7 @@ import { createSpeechMiddleware } from './speech.js'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const family = createFamilyMiddleware(process.env.FAMILY_DATABASE_URL)
-const speech = createSpeechMiddleware({
-  apiKey: process.env.SARVAM_API_KEY,
-  enabled: () => process.env.SARVAM_ENABLED === 'true'
-})
+const speech = createSpeechMiddleware({ env: process.env })
 const interpret = createInterpretMiddleware({ apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || undefined })
 const mime = {
   '.webmanifest': 'application/manifest+json',

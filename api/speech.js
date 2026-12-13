@@ -1,12 +1,20 @@
 import { flagsClient, Reason } from '@vercel/flags-core'
-import { createSpeechMiddleware } from '../server/speech.js'
+import { createSpeechMiddleware, defaultVoiceProvider } from '../server/speech.js'
 
 const speech = createSpeechMiddleware({
-  apiKey: process.env.SARVAM_API_KEY,
-  async enabled() {
-    const result = await flagsClient.evaluate('sarvam-voice', false)
-    if (result.reason === Reason.ERROR) throw new Error('Voice flag unavailable')
-    return result.value
+  env: process.env,
+  async readFlags() {
+    const flags = await flagsClient.bulkEvaluate([
+      { key: 'voice-provider', defaultValue: defaultVoiceProvider },
+      { key: 'sarvam-voice', defaultValue: false },
+      { key: 'elevenlabs-voice', defaultValue: false }
+    ])
+    const selector = flags['voice-provider']
+    const provider = selector.value
+    const gate = flags[provider + '-voice']
+    if (selector.reason === Reason.ERROR || !gate || gate.reason === Reason.ERROR)
+      throw new Error('Voice flag unavailable')
+    return { provider, enabled: gate.value }
   }
 })
 

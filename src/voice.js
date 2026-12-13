@@ -50,7 +50,7 @@ function recognitionDetails(segments, language) {
 }
 
 export function watchVoiceMode(onChange, browser = window) {
-  let enabled = false
+  let provider = null
   let timer
   let pending
   async function refresh() {
@@ -59,16 +59,19 @@ export function watchVoiceMode(onChange, browser = window) {
     if (browser.document.hidden || !browser.navigator.onLine) return
     const controller = new AbortController()
     pending = controller
-    let next = false
+    let next = null
     try {
       const response = await browser.fetch('/api/speech', {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
       })
-      next = response.ok && (await response.json()).enabled === true
+      if (response.ok) {
+        const mode = await response.json()
+        if (mode.enabled === true && ['sarvam', 'elevenlabs'].includes(mode.provider)) next = mode.provider
+      }
     } catch {}
     if (controller.signal.aborted) return
-    if (enabled !== next) {
-      enabled = next
+    if (provider !== next) {
+      provider = next
       onChange(next)
     }
     timer = setTimeout(refresh, 30000)
@@ -134,7 +137,7 @@ export function createVoice(callbacks = {}, browser = window) {
   let utterance = null
   let audio = null
   let pending = null
-  let sarvam = false
+  let provider = null
   const replays = new Map()
   let speechDeadline
 
@@ -367,14 +370,17 @@ export function createVoice(callbacks = {}, browser = window) {
       try { synthesis.speak(next) } catch { next.onerror() }
     }
 
-    if (sarvam && clip) return play(bundled(clip), () => speakText())
-    if (!sarvam || kind === 'hearing' || kind === 'notebook') {
+    function speakLocally() {
       const fallback = clip || hearingFallback
       if (!fallback) return speakText()
       return speakText(() => play(bundled(fallback), () => callbacks.onSpeechError?.(noAudio)))
     }
-    if (replays.has(text)) return play(replays.get(text), () => speakText())
-    if (!browser.fetch || browser.navigator?.onLine === false) return speakText()
+
+    if (provider === 'sarvam' && clip) return play(bundled(clip), () => speakText())
+    if (!provider || kind === 'hearing' || kind === 'notebook') return speakLocally()
+    const replayKey = provider + ':' + text
+    if (replays.has(replayKey)) return play(replays.get(replayKey), speakLocally)
+    if (!browser.fetch || browser.navigator?.onLine === false) return speakLocally()
 
     const controller = new AbortController()
     pending = { controller, text }
@@ -384,7 +390,7 @@ export function createVoice(callbacks = {}, browser = window) {
       const response = await browser.fetch('/api/speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, language }),
+        body: JSON.stringify({ text, language, provider }),
         signal: controller.signal
       })
       if (!response.ok) throw new Error('Speech unavailable')
@@ -393,7 +399,7 @@ export function createVoice(callbacks = {}, browser = window) {
       src = URL.createObjectURL(blob)
     } catch {
       if (pending?.controller !== controller) return
-      return speakText()
+      return speakLocally()
     } finally {
       clearTimeout(timeout)
       if (pending?.controller === controller) pending = null
@@ -403,8 +409,8 @@ export function createVoice(callbacks = {}, browser = window) {
       URL.revokeObjectURL(replays.get(oldest))
       replays.delete(oldest)
     }
-    replays.set(text, src)
-    play(src, () => speakText())
+    replays.set(replayKey, src)
+    play(src, speakLocally)
   }
 
   function onHidden() {
@@ -416,10 +422,10 @@ export function createVoice(callbacks = {}, browser = window) {
 
   return {
     supported, start, stop, speak, cancelSpeech, cancelListening,
-    setSarvam(enabled) {
-      if (sarvam === enabled) return
+    setProvider(next) {
+      if (provider === next) return
       cancelSpeech()
-      sarvam = enabled
+      provider = next
     },
     destroy() {
       cancelListening()

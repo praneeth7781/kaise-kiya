@@ -2,13 +2,15 @@ import { isLanguage } from '../src/languages.js'
 import { spokenEquation } from '../src/coaching.js'
 import { readJson, reply, checkJsonPost } from './http.js'
 
-export async function renderSpeech(text, language, apiKey, signal, fetchImpl = fetch) {
+export const defaultVoiceProvider = 'elevenlabs'
+
+async function sarvamSpeech(text, language, env, signal, fetchImpl) {
   const response = await fetchImpl('https://api.sarvam.ai/text-to-speech', {
     method: 'POST',
-    headers: { 'api-subscription-key': apiKey, 'Content-Type': 'application/json' },
+    headers: { 'api-subscription-key': env.SARVAM_API_KEY, 'Content-Type': 'application/json' },
     signal,
     body: JSON.stringify({
-      text: spokenEquation(text, language),
+      text,
       language_code: language + '-IN',
       model: 'bulbul:v4-flash',
       speaker: language === 'te' ? 'kavitha_te_conversation' : 'roopa_hi_companion',
@@ -20,15 +22,37 @@ export async function renderSpeech(text, language, apiKey, signal, fetchImpl = f
   })
   if (!response.ok) throw new Error('Sarvam HTTP ' + response.status)
   const { audios } = await response.json()
-  const audio = Buffer.from(audios[0], 'base64')
-  if (!audio.length) throw new Error('Empty audio')
-  return audio
+  return Buffer.from(audios[0], 'base64')
 }
 
-export function createSpeechMiddleware({ apiKey, enabled = () => false, fetchImpl, timeoutMs = 5000 } = {}) {
+async function elevenLabsSpeech(text, language, env, signal, fetchImpl) {
+  const voice = env.ELEVENLABS_VOICE_ID?.trim() || 'vP4YcPOd8aNphx4gydLK'
+  const response = await fetchImpl('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(voice) + '?output_format=mp3_44100_128', {
+    method: 'POST',
+    headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({ text, language_code: language, model_id: 'eleven_v3' })
+  })
+  if (!response.ok) throw new Error('ElevenLabs HTTP ' + response.status)
+  return Buffer.from(await response.arrayBuffer())
+}
+
+function localFlags(env) {
+  const provider = env.VOICE_PROVIDER || defaultVoiceProvider
+  const enabled = provider === 'elevenlabs' ? env.ELEVENLABS_ENABLED : env.SARVAM_ENABLED
+  return { provider, enabled: enabled === 'true' }
+}
+
+export function createSpeechMiddleware({ env = {}, readFlags = () => localFlags(env), fetchImpl = fetch, timeoutMs = 5000 } = {}) {
+  const keys = { sarvam: env.SARVAM_API_KEY?.trim(), elevenlabs: env.ELEVENLABS_API_KEY?.trim() }
+  const configured = keys.sarvam || keys.elevenlabs
   async function active() {
-    if (!apiKey?.trim()) return false
-    try { return await enabled() === true } catch { return null }
+    if (!configured) return false
+    try {
+      const { provider, enabled } = await readFlags()
+      if (provider !== 'sarvam' && provider !== 'elevenlabs') return false
+      return keys[provider] && enabled === true ? provider : false
+    } catch { return null }
   }
 
   let resetAt = 0
@@ -36,14 +60,14 @@ export function createSpeechMiddleware({ apiKey, enabled = () => false, fetchImp
   return async function speech(request, response, next) {
     if (request.url?.split('?')[0] !== '/api/speech') return next()
     if (request.method === 'GET') {
-      const mode = await active()
-      if (mode === null) return reply(response, 503, { enabled: false })
+      const provider = await active()
+      if (provider === null) return reply(response, 503, { enabled: false })
       response.setHeader('Vercel-CDN-Cache-Control', 'public, max-age=15')
-      return reply(response, 200, { enabled: mode })
+      return reply(response, 200, provider ? { enabled: true, provider } : { enabled: false })
     }
     const fail = (status, code) => reply(response, status, { error: { code } })
     if (!checkJsonPost(request, response, fail, 'GET, POST')) return
-    if (!apiKey?.trim()) return fail(503, 'not_configured')
+    if (!configured) return fail(503, 'not_configured')
 
     let body
     try {
@@ -55,7 +79,9 @@ export function createSpeechMiddleware({ apiKey, enabled = () => false, fetchImp
     if (!isLanguage(language) || typeof text !== 'string' || !text.trim() || text.length > 500)
       return fail(400, 'invalid_request')
 
-    if (!(await active())) return fail(403, 'disabled')
+    const provider = await active()
+    if (!provider) return fail(403, 'disabled')
+    if (body.provider !== undefined && body.provider !== provider) return fail(409, 'provider_changed')
     if (response.destroyed) return
     if (Date.now() >= resetAt) {
       requests = 0
@@ -68,7 +94,9 @@ export function createSpeechMiddleware({ apiKey, enabled = () => false, fetchImp
     response.once('close', abort)
     const deadline = setTimeout(abort, timeoutMs)
     try {
-      const audio = await renderSpeech(text, language, apiKey, controller.signal, fetchImpl)
+      const render = provider === 'elevenlabs' ? elevenLabsSpeech : sarvamSpeech
+      const audio = await render(spokenEquation(text, language), language, env, controller.signal, fetchImpl)
+      if (!audio.length) throw new Error('Empty audio')
       if (response.destroyed) return
       response.writeHead(200, {
         'Content-Type': 'audio/mpeg',

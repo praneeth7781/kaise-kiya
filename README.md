@@ -71,11 +71,16 @@ Web browsers use their speech service. The iPhone app uses Apple Speech when the
 
 ### Chiku’s voice
 
-Open [sarvam-voice in Vercel](https://vercel.com/praneeths-projects-ecf5e9b2/kaise-kiya/flag/sarvam-voice), choose **Production**, set the static value to **On** or **Off**, and save. This changes the voice for everyone in that environment without a redeploy. Learners only see mute. **Off** uses browser speech. **On** enables Roopa’s companion voice in Hindi and English and Kavitha’s conversation voice in Telugu. Visible tabs check on load, on return and every 30 seconds. The server also evaluates the flag before each paid request.
+In Vercel, select **ElevenLabs** (default) or **Sarvam** under [voice-provider](https://vercel.com/praneeths-projects-ecf5e9b2/kaise-kiya/flag/voice-provider). Turn on the matching [sarvam-voice](https://vercel.com/praneeths-projects-ecf5e9b2/kaise-kiya/flag/sarvam-voice) or [elevenlabs-voice](https://vercel.com/praneeths-projects-ecf5e9b2/kaise-kiya/flag/elevenlabs-voice) flag in the same environment. If the selected flag is off, the key is missing or synthesis fails, the app uses browser speech. Visible tabs check on load, on return and every 30 seconds. The server checks the flags before each paid request.
 
-Local Node, Vite and Docker runs default to browser speech. For local Sarvam testing, set `SARVAM_ENABLED=true` alongside the key before starting. The Vercel function uses the dashboard flag exclusively.
+Local Node, Vite and Docker runs default to browser speech. Set these server variables in `.env.local` or export them before starting Compose. Vercel uses the dashboard flags for selection and enablement.
 
-The app includes 50 fixed recordings that cost no credits to play. Browser mode can use them if device speech fails. For new Sarvam replies, set the server-only `SARVAM_API_KEY` in `.env.local` or export it before starting Compose. In Sarvam mode, `/api/speech` sends Chiku’s reply text and language to Sarvam. Replies may repeat parts of a learner’s explanation. Notebook read-aloud and prompts quoting an uncertain number use the browser voice. If the key is missing, the device is offline or synthesis fails, the app falls back to the browser voice.
+| Provider | Local settings | Server key | Voice |
+| --- | --- | --- | --- |
+| Sarvam | `VOICE_PROVIDER=sarvam`, `SARVAM_ENABLED=true` | `SARVAM_API_KEY` | Roopa for Hindi and English, Kavitha for Telugu |
+| ElevenLabs | `VOICE_PROVIDER=elevenlabs`, `ELEVENLABS_ENABLED=true` | `ELEVENLABS_API_KEY` | Eleven v3 with Srishti J for Hindi, English and Telugu. Set `ELEVENLABS_VOICE_ID` to change the voice. |
+
+For generated speech, `/api/speech` sends Chiku’s reply text and language to the selected provider. Replies may repeat parts of a learner’s explanation. Notebook read-aloud and prompts quoting an uncertain number stay on the device. Sarvam mode reuses 50 bundled recordings at no cost. ElevenLabs generates fixed prompts too, so they use credits on first playback. Browser mode can use the recordings if device speech fails.
 
 After a successful first online load and service worker installation, production builds can reopen the exercise offline. Guided numeric steps and supported equations still work by typing. Browser recognition and general conversation may need connectivity.
 
@@ -97,7 +102,7 @@ Without `adb`, open `chrome://inspect/#devices` in desktop Chrome. Under **Port 
 
 Open the lesson in Android Chrome and allow microphone access. Hosted deployments need HTTPS for the mic. [Open on the phone](http://localhost:5184/)
 
-Tap **Listen again** or **फिर से सुनें** to hear the displayed reply again. In Sarvam mode the app keeps the last 12 generated clips in memory for replay until you switch languages or leave the practice app. If Chrome cannot play the reply, the text stays visible. If a voice is missing, enable one for the selected language in the phone’s text-to-speech settings and try again.
+Tap **Listen again** or **फिर से सुनें** to hear the displayed reply again. The app keeps the last 12 generated clips in memory and only replays clips from the selected provider until you switch languages or leave the practice app. If Chrome cannot play the reply, the text stays visible. If a voice is missing, enable one for the selected language in the phone’s text-to-speech settings and try again.
 
 ## Test and run in production
 
@@ -115,6 +120,6 @@ With the app running locally and a tutor key configured, `npm run check:lessons`
 
 ## Deploy on Vercel
 
-Connect the GitHub repository with the Vite preset. The Node function at `/api/interpret` reads `OPENAI_API_KEY` from a production secret and `OPENAI_MODEL` from production configuration. Set `SARVAM_API_KEY` as a server secret for `/api/speech`. Each running instance accepts up to 30 speech requests per minute.
+Connect the GitHub repository with the Vite preset. The Node function at `/api/interpret` reads `OPENAI_API_KEY` from a production secret and `OPENAI_MODEL` from production configuration. Set `SARVAM_API_KEY` and/or `ELEVENLABS_API_KEY` as server secrets for `/api/speech` before deploying. Each running instance accepts up to 30 speech requests per minute.
 
 From the linked project, run `sh scripts/stage-vercel-rate-limit.sh`, review `vercel firewall diff`, then publish with `vercel firewall publish --confirm-name kaise-kiya`. The rules limit each IP to 20 requests per minute per Vercel region on each of `/api/interpret` and `/api/speech`. Verify that repeated invalid JSON-object submissions return HTTP 429 before sharing the deployment.
