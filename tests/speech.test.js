@@ -26,7 +26,7 @@ test('Sarvam receives spoken maths and a server-selected voice, and returns unca
     calls.push({ url, key: options.headers['api-subscription-key'], ...JSON.parse(options.body) })
     return Response.json({ audios: [Buffer.from('mp3').toString('base64')] })
   } })
-  const res = await invoke(speech)
+  const res = await invoke(speech, { ...prompt, audioTag: 'curious' })
   assert.equal(res.status, 200)
   assert.equal(res.headers['Content-Type'], 'audio/mpeg')
   assert.equal(res.headers['Cache-Control'], 'no-store')
@@ -73,6 +73,24 @@ test('ElevenLabs receives spoken maths and only its own key, and returns binary 
   env.ELEVENLABS_VOICE_ID = 'my-voice'
   await invoke(speech)
   assert.equal(calls.at(-1).url, 'https://api.elevenlabs.io/v1/text-to-speech/my-voice?output_format=mp3_44100_128')
+})
+
+test('ElevenLabs receives only validated cues before the spoken equation', async () => {
+  const calls = []
+  const speech = createSpeechMiddleware({
+    env: { ELEVENLABS_API_KEY: 'test', ELEVENLABS_ENABLED: 'true' },
+    fetchImpl: async (_, options) => {
+      calls.push(JSON.parse(options.body).text)
+      return new Response('mp3')
+    }
+  })
+  for (const audioTag of ['giggles', 'sarcastic', 'curious']) {
+    await invoke(speech, { ...prompt, audioTag })
+    assert.equal(calls.at(-1), `[${audioTag}] अड़तालीस जोड़ अड़तालीस कितना हुआ?`)
+  }
+  for (const extra of [{ text: '[shouts] Hi' }, { audioTag: 'giggles] [shouts' }, { audioTag: ['excited'] }])
+    assert.equal((await invoke(speech, { ...prompt, ...extra })).status, 400)
+  assert.equal(calls.length, 3)
 })
 
 test('only the selected and enabled provider can spend credits, even after a switch', async () => {

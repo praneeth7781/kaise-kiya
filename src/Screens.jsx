@@ -53,7 +53,7 @@ export function Stars({ rating, size = 14 }) {
 function Ring({ value }) {
   return <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="ring">
     <circle cx="7" cy="7" r="6" fill="none" strokeWidth="1.5" />
-    <path d={value >= 1 ? 'M7 1a6 6 0 1 1 0 12a6 6 0 1 1 0-12z' : value >= .5 ? 'M7 3a4 4 0 0 1 0 8z' : 'M7 3a4 4 0 0 1 4 4H7z'} />
+    {value > 0 && <path d={value >= 1 ? 'M7 1a6 6 0 1 1 0 12a6 6 0 1 1 0-12z' : value >= .5 ? 'M7 3a4 4 0 0 1 0 8z' : 'M7 3a4 4 0 0 1 4 4H7z'} />}
   </svg>
 }
 

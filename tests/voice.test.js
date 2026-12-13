@@ -111,6 +111,37 @@ test('iPhone permission failures lead to actionable instructions and can be retr
   assert.match(errors[1].message, /Speech Recognition.*iPhone Settings/)
 })
 
+test('blocked or stalled browser recognition releases the mic for another turn', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let blocked = true
+  const { voice, errors, listening } = harness({ SpeechRecognition: class {
+    constructor() { if (blocked) throw new DOMException('Blocked', 'NotAllowedError') }
+    start() {}
+    abort() {}
+  } }, 'en')
+  voice.start()
+  assert.match(errors[0].message, /Allow microphone/)
+  blocked = false
+  voice.start()
+  t.mock.timers.tick(30000)
+  assert.deepEqual(listening, [true, false, true, false])
+  assert.equal(errors.length, 2)
+  voice.start()
+  voice.cancelListening()
+  t.mock.timers.tick(30000)
+  assert.equal(errors.length, 2)
+})
+
+test('a late start after stop cannot leave the mic stuck finishing', () => {
+  const { voice, mics, listening, errors } = harness()
+  voice.start()
+  voice.stop()
+  mics[0].stop = () => { throw new Error('Already stopped') }
+  mics[0].onstart()
+  assert.deepEqual(listening, [true, false])
+  assert.equal(errors.length, 1)
+})
+
 test('thinking pauses keep a turn open; a late final replaces its interim result after stop', async () => {
   const { voice, mics, submissions, listening, previews } = harness()
   voice.start()
@@ -448,6 +479,28 @@ test('dynamic replies use Sarvam once, including replay, in the selected languag
     voice.destroy()
     assert.equal(players[1].paused, true)
   }
+})
+
+test('only ElevenLabs caches distinct deliveries, and failed synthesis speaks plain text', async () => {
+  const { Audio, players } = makePlayers()
+  const calls = []
+  const { voice, spoken } = harness({ Audio, fetch: async (_, options) => {
+    const body = JSON.parse(options.body)
+    calls.push(body)
+    return body.audioTag === 'giggles' ? new Response(null, { status: 503 }) : new Response('mp3')
+  } }, 'en')
+  const text = 'I get it!'
+  voice.setProvider('sarvam')
+  await voice.speak(text, 'tutor', { audioTag: 'excited' })
+  voice.setProvider('elevenlabs')
+  for (const audioTag of ['excited', undefined, 'excited', 'giggles'])
+    await voice.speak(text, 'tutor', { audioTag })
+  assert.deepEqual(calls.map(c => c.audioTag), [undefined, 'excited', undefined, 'giggles'])
+  assert.ok(calls.every(c => c.text === text))
+  assert.notEqual(players[1].src, players[2].src)
+  assert.equal(players[1].src, players[3].src)
+  assert.equal(spoken[0].text, text)
+  voice.destroy()
 })
 
 test('ElevenLabs uses its own voice for fixed prompts and never replays Sarvam audio', async () => {

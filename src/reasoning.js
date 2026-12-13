@@ -43,6 +43,7 @@ function applyReply(state, transcript, reply, language) {
   }
   return {
     prompt: prompts.hi,
+    ...(reply.audioTag && { audioTag: reply.audioTag }),
     ...(language && { promptEn: prompts.en, promptTe: prompts.te }),
     steps: reply.steps, answer: reply.answer, ready: reply.ready,
     lastUtterance: transcript, history: [...state.history, transcript],

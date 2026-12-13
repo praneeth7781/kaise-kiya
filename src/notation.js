@@ -4,12 +4,12 @@ import { readNumbers } from './numbers.js'
 import { identifyMethod } from './coaching.js'
 
 export function readLine(text, language) {
-  let line = text.trim().toLowerCase().replace(/[।.!?]+$/u, '')
+  let line = text.trim().toLowerCase().replace(/[।.!?]+$/u, '').replaceAll('/', '÷')
   for (const number of readNumbers(line, language).reverse()) {
     line = line.slice(0, number.start) + number.value + line.slice(number.end)
   }
   return line.replace(/\b(times|multiplied by|into|guna|x)\b|(?<=\d)x(?=\d)|సార్లు|గుణించగా|ఇంటూ|గుణా|గుణకారం|गुणा|गुना|इंटू|बार|\*/gu, '×')
-    .replace(/\b(divided by|divide by|over)\b|భాగించగా|భాగహారం|డివైడెడ్ బై|బై|भाग|बटा|\//gu, '÷')
+    .replace(/\b(divided by|divide by|over)\b|భాగించగా|భాగహారం|డివైడెడ్ బై|బై|भाग|बटा/gu, '÷')
     .replace(/\b(plus|jod|jodo)\b|ప్లస్|కలిపితే|కూడిక|प्लस|जोड़ो?|जोड़ो?|जमा/gu, '+')
     .replace(/\b(minus|ghata)\b|మైనస్|తీసివేత|తీసేస్తే|घटा|माइनस|-/gu, '−')
     .replace(/\b(equals?|is|barabar|makes)\b|సమానం|ఈక్వల్స్|అంటే|మొత్తం|बराबर|हुए|हुआ/gu, '=')

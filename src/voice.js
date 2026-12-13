@@ -225,12 +225,20 @@ export function createVoice(callbacks = {}, browser = window) {
     current.mic = { stop: () => send('stop'), abort: () => send('abort') }
     current.disconnect = () => browser.removeEventListener('kaise-speech', receive)
     browser.addEventListener('kaise-speech', receive)
-    current.noWords = setTimeout(() => fail(current, micErrors['audio-capture']), 30000)
-    try { send('start') } catch { fail(current, micErrors['audio-capture']) }
+    send('start')
   }
 
   function listen(current) {
     if (session !== current) return
+    try {
+      if (apple) listenOnPhone(current)
+      else listenInBrowser(current)
+    } catch (error) {
+      if (session === current) fail(current, micErrors[error?.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'])
+    }
+  }
+
+  function listenInBrowser(current) {
     const mic = new Recognition()
     current.mic = mic
     mic.lang = locale
@@ -240,7 +248,7 @@ export function createVoice(callbacks = {}, browser = window) {
     const started = Date.now()
     const active = () => session === current && current.mic === mic
     mic.onstart = () => {
-      if (active() && current.finishing) mic.stop()
+      if (active() && current.finishing) stopMic(current)
     }
     mic.onresult = event => {
       if (!active()) return
@@ -267,19 +275,20 @@ export function createVoice(callbacks = {}, browser = window) {
       current.partial = []
       current.restart = setTimeout(() => listen(current), 200)
     }
-    try { mic.start() } catch { fail(current, micRetry) }
+    mic.start()
   }
 
   function start(autoStop = false) {
     if (session) return
     cancelSpeech()
     if (!supported) return callbacks.onError?.(noMic, '')
-    session = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null, autoStop }
+    const current = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null, autoStop }
+    session = current
     retrySegments = []
     callbacks.onInterim?.(words(session.completed))
     callbacks.onListening?.(true, Boolean(apple))
-    if (apple) return listenOnPhone(session)
-    listen(session)
+    current.noWords = setTimeout(() => fail(current, micErrors['audio-capture']), 30000)
+    listen(current)
   }
 
   function stop() {
@@ -287,16 +296,22 @@ export function createVoice(callbacks = {}, browser = window) {
     if (!current || current.finishing) return
     current.finishing = true
     clearTimeout(current.restart)
+    clearTimeout(current.noWords)
     if (!current.mic) return finish(current)
     // stop() allows a delayed final result. Some engines omit the end event.
     current.stopDeadline = setTimeout(() => {
       if (session === current) finish(current)
     }, 2500)
+    stopMic(current)
+  }
+
+  function stopMic(current) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  async function speak(text, kind = 'fixed', onDone) {
-    if (!text || pending?.text === text) return
+  async function speak(text, kind = 'fixed', { onDone, audioTag } = {}) {
+    const script = JSON.stringify({ text, language, provider, audioTag: provider === 'elevenlabs' ? audioTag : undefined })
+    if (!text || pending?.script === script) return
     if (session) cancelListening()
     cancelSpeech()
     const paperText = language === 'hi' && kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
@@ -378,19 +393,18 @@ export function createVoice(callbacks = {}, browser = window) {
 
     if (provider === 'sarvam' && clip) return play(bundled(clip), () => speakText())
     if (!provider || kind === 'hearing' || kind === 'notebook') return speakLocally()
-    const replayKey = provider + ':' + text
-    if (replays.has(replayKey)) return play(replays.get(replayKey), speakLocally)
+    if (replays.has(script)) return play(replays.get(script), speakLocally)
     if (!browser.fetch || browser.navigator?.onLine === false) return speakLocally()
 
     const controller = new AbortController()
-    pending = { controller, text }
+    pending = { controller, script }
     const timeout = setTimeout(() => controller.abort(), 6000)
     let src
     try {
       const response = await browser.fetch('/api/speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, language, provider }),
+        body: script,
         signal: controller.signal
       })
       if (!response.ok) throw new Error('Speech unavailable')
@@ -409,7 +423,7 @@ export function createVoice(callbacks = {}, browser = window) {
       URL.revokeObjectURL(replays.get(oldest))
       replays.delete(oldest)
     }
-    replays.set(replayKey, src)
+    replays.set(script, src)
     play(src, speakLocally)
   }
 

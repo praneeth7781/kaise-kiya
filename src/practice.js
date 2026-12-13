@@ -154,16 +154,50 @@ export async function takeTurn(run, text, details, options) {
   return next
 }
 
+const text = value => typeof value === 'string'
+const lines = value => Array.isArray(value) && value.every(text)
+
+function validAttempt(attempt, index) {
+  return validLesson(attempt?.lesson) && (attempt.lesson.item === 'practice') === (index > 0) &&
+    lines(attempt.equations) && (!attempt.written || lines(attempt.written)) &&
+    (!attempt.errors || (Array.isArray(attempt.errors) && attempt.errors.every(e =>
+      text(e?.expression) && Number.isFinite(e.given) && Number.isFinite(e.expected))))
+}
+
+export function validRound(entry, count) {
+  return Number.isSafeInteger(entry?.round) && entry.round >= 0 && [0, 1, 2].includes(entry.level) &&
+    Array.isArray(entry.attempts) && entry.attempts.length === count && entry.attempts.every(validAttempt)
+}
+
+function validCoach(coach, ready) {
+  return Object.hasOwn(allMethods, coach.method) && Array.isArray(coach.rows) &&
+    coach.rows.every(row => text(row?.quote) && text(row.equation)) && coach.index === coach.rows.length &&
+    Array.isArray(coach.plan) && coach.plan.length > 0 && coach.index <= coach.plan.length &&
+    ready === (coach.index === coach.plan.length) &&
+    coach.plan.every(step => text(step?.expression) && Number.isFinite(step.value) && text(step.prompt) && text(step.hint))
+}
+
+function validHearing({ original, spans, repairs, base }) {
+  return text(original) && Array.isArray(spans) && Array.isArray(repairs) && repairs.length < spans.length &&
+    spans.every(s => Number.isInteger(s?.start) && Number.isInteger(s.end)) &&
+    repairs.every(r => text(r?.number) && text(r.reply)) && lines(base?.history) &&
+    Array.isArray(base.steps) && base.steps.every(isStep)
+}
+
+function validNotation(task) {
+  if (!lines(task.expressions) || !text(task.quote)) return false
+  if (!task.written) return true
+  return lines(task.written) && Array.isArray(task.tasks) && task.written.length < task.tasks.length &&
+    task.tasks.every(step => lines(step?.expressions) && text(step.quote))
+}
+
 export function validRun(run) {
-  if (!run || !validLesson(run.story) || !Object.hasOwn(stories, run.story.item) || !phases.includes(run.phase) ||
-      !validLesson(run[run.phase]) || !Array.isArray(run.attempts) ||
-      !run.attempts.every(a => validLesson(a?.lesson) && Array.isArray(a.equations)) ||
-      run.attempts.length !== phases.indexOf(run.phase) || !run.session ||
-      !Array.isArray(run.session.steps) || !run.session.steps.every(isStep) ||
-      !Array.isArray(run.session.history) || typeof run.session.prompt !== 'string' ||
-      [run.session.promptEn, run.session.promptTe].some(prompt => prompt != null && typeof prompt !== 'string')) return false
-  if (run.coach && (!Object.hasOwn(allMethods, run.coach.method) || !Array.isArray(run.coach.rows) ||
-    !Array.isArray(run.coach.plan) || run.coach.index !== run.coach.rows.length ||
-    run.coach.index > run.coach.plan.length)) return false
-  return true
+  if (!validRound(run, phases.indexOf(run?.phase)) || !validLesson(run.story) ||
+      !Object.hasOwn(stories, run.story.item) || !validLesson(run[run.phase]) || !run.session) return false
+  const { session, coach, notation } = run
+  return Array.isArray(session.steps) && session.steps.every(isStep) && (!session.localChecks || session.steps.length > 0) &&
+    lines(session.history) && text(session.prompt) &&
+    [session.promptEn, session.promptTe, session.lastUtterance].every(v => v == null || text(v)) &&
+    (!session.hearing || validHearing(session.hearing)) && (!coach || validCoach(coach, session.ready)) &&
+    (!notation?.pending || validNotation(notation))
 }

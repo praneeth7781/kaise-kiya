@@ -148,6 +148,7 @@ export function readNumbers(text, language) {
       }
     }
     if (!part) continue
+    if (!Number.isFinite(part.value)) return []
     i = part.last
     result.push({
       value: part.value,

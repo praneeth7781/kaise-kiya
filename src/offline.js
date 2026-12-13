@@ -14,7 +14,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || !files.includes(url.pathname)) return
   const cached = () => caches.match(url.pathname, { cacheName })
   if (url.pathname === '/') {
-    event.respondWith(fetch(request).catch(cached))
+    event.respondWith(fetch(request).then(async response =>
+      response.status >= 500 ? await cached() || response : response, cached))
   } else {
     event.respondWith(cached().then(hit => hit || fetch(request)))
   }

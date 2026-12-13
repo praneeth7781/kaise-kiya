@@ -91,6 +91,15 @@ test('recommendations use methods and recorded unit adjustments while keeping no
   assert.equal(data.books[1].progress,undefined)
 })
 
+test('incomplete round metadata cannot break the next recommendation', () => {
+  const data = recordRun(loadBooks(), finish('double'))
+  const [entry] = data.books[0].history
+  data.books[0].history.unshift({ attempts: entry.attempts })
+  const [book] = loadBooks(data).books
+  assert.deepEqual(book.history, [entry])
+  assert.ok(recommendation(book).story)
+})
+
 test('profile counts only completed rounds, independent methods and actual teach-backs per learner', () => {
   const empty = { rounds: 0, discovered: [], taught: [], independent: 0 }
   let data = recordRun(loadBooks(), startRun(mango))

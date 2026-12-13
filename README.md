@@ -82,6 +82,8 @@ Local Node, Vite and Docker runs default to browser speech. Set these server var
 
 For generated speech, `/api/speech` sends Chiku’s reply text and language to the selected provider. Replies may repeat parts of a learner’s explanation. Notebook read-aloud and prompts quoting an uncertain number stay on the device. Sarvam mode reuses 50 bundled recordings at no cost. ElevenLabs generates fixed prompts too, so they use credits on first playback. Browser mode can use the recordings if device speech fails.
 
+The tutor can choose one [ElevenLabs audio tag](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices) per reply in the same model call. Local lessons also choose cues, such as `[curious]` when asking for a method and `[giggles]` when Chiku understands a learner’s explanation in Teach Chiku. Only the ElevenLabs script includes the tag. Lesson text, Sarvam and device speech stay plain.
+
 After a successful first online load and service worker installation, production builds can reopen the exercise offline. Guided numeric steps and supported equations still work by typing. Browser recognition and general conversation may need connectivity.
 
 ```sh

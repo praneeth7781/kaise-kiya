@@ -143,6 +143,7 @@ function journeyTurn(lesson, text, session, language, bare) {
 export function localTurn(lesson, text, session, language) {
   if (session.hearing) return null
   const numbers = readNumbers(text, language)
+  if (!numbers.length) return null
   const bare = shortNumber(text, numbers)
   if (lesson.kind) {
     const journey = journeyTurn(lesson, text, session, language, bare)

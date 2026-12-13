@@ -1,6 +1,7 @@
 import { isLanguage, languages } from '../src/languages.js'
 import { validLesson, product, isStep, isAnswer } from '../src/lesson.js'
 import { calculate } from './calculator.js'
+import { audioTags } from '../src/audioTags.js'
 
 const text = { type: 'string' }
 const nullableText = { type: ['string', 'null'] }
@@ -24,6 +25,7 @@ const step = record({
 })
 export const tutorSchema = record({
   prompt: text,
+  audioTag: { ...nullableText, enum: [...audioTags, null] },
   ready: { type: 'boolean' },
   finalStepId: nullableText,
   targetExpression: nullableText,
@@ -143,6 +145,8 @@ export function checkedTurn(result, { transcript, context, language }, checks) {
       /\p{L}/u.test(result.prompt),
     'Return only the required tutor snapshot, with at most 32 rows and a short prompt.'
   )
+  requireTurn([result.prompt, ...Object.values(result.translations || {})].every(value => !/[\[\]]/.test(value)),
+    'Keep brackets out of the prompt and translations. Use only audioTag for delivery.')
   if (language) {
     for (const [code, value] of Object.entries({ [language]: result.prompt, ...result.translations })) {
       requireTurn(short(value, 1200) && scripts[code](value) && (result.ready || /[?？]$/u.test(value.trim())),
@@ -277,7 +281,9 @@ export function checkedTurn(result, { transcript, context, language }, checks) {
     requireTurn(transcript.includes(result.answer.quote), 'Quote the new answer from the current turn.')
   }
   checkCompletion(result, steps, checks, ids, context.lesson)
-  return { prompt: result.prompt, ...(language && {
+  const audioTag = result.ready || (result.audioTag === 'curious' && !steps.some(s => s.status === 'error'))
+    ? result.audioTag : null
+  return { prompt: result.prompt, ...(audioTag && { audioTag }), ...(language && {
     translations: result.translations,
     alternatePrompt: result.translations[language === 'en' ? 'hi' : 'en']
   }),

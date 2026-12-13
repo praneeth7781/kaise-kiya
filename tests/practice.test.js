@@ -7,6 +7,7 @@ import { changeMethod, currentPrompt, giveHint, nextStage, startRun, takeTurn, v
 import { loadBooks, recommendation, recordRun, spokenStory } from '../src/workbook.js'
 import { calculate, runCalculator } from '../server/calculator.js'
 import { checkedTurn } from '../server/tutorSchema.js'
+import { lessonAudioTag } from '../src/audioTags.js'
 
 const mango = makeLesson('mangoes', 48, 3)
 const rounding = 'तीन किलो पचास के भाव से डेढ़ सौ, हर किलो दो रुपये सस्ता है, इसलिए कुल छह घटाए।'
@@ -16,6 +17,52 @@ async function turns(run, ...texts) {
   for (const text of texts) run = await local(run, text)
   return run
 }
+
+test('delivery follows the current lesson prompt, including local questions and notation retries', async () => {
+  const start = startRun(mango)
+  assert.equal(lessonAudioTag(await local(start, '144')), 'curious')
+  const solved = await local(start, doubling)
+  assert.equal(lessonAudioTag(solved), 'excited')
+  const session = { ...solved.session, localChecks: false, audioTag: 'giggles' }
+  const run = { ...solved, session }
+  assert.equal(lessonAudioTag(run), 'giggles')
+  assert.equal(lessonAudioTag({ ...run, notation: { pending: true } }), 'curious')
+  assert.equal(lessonAudioTag({ ...run, notation: { pending: true, feedback: 'result' } }), undefined)
+})
+
+test('a damaged checkpoint does not prevent another learner from resuming', async () => {
+  const run = await local(changeMethod(startRun(mango), 'double'), '96')
+  const data = recordRun(loadBooks(), run)
+  data.books[1] = null
+  data.books[2].saved = { ...run, coach: { ...run.coach, rows: [null] } }
+  const restored = loadBooks(JSON.parse(JSON.stringify(data)))
+  assert.deepEqual(restored.books[0].saved, run)
+  assert.deepEqual(restored.books[1], { saved: null, history: [] })
+  assert.equal(restored.books[2].saved, null)
+})
+
+test('only resumable coaching, number confirmations and notation are loaded', async () => {
+  const run = startRun(mango)
+  const hearing = await local(run, '48', { uncertainNumbers: [{ start: 0, end: 2 }] })
+  assert.ok(validRun(hearing))
+  hearing.session.hearing.spans = []
+  assert.equal(validRun(hearing), false)
+  assert.equal(validRun({ ...run, session: { ...run.session, localChecks: true } }), false)
+  assert.equal(validRun({ ...run, notation: { pending: true, written: ['shown'] } }), false)
+  const guided = changeMethod(run, 'double')
+  guided.coach.plan = []
+  assert.equal(validRun(guided), false)
+})
+
+test('overflowing numbers do not become saved mistakes or advance a guided answer', async () => {
+  const run = changeMethod(startRun(mango), 'double')
+  for (const text of ['9'.repeat(4000), '९'.repeat(350) + ' sorry 96', '౯'.repeat(350) + '/2']) {
+    const next = await local(run, text)
+    assert.equal(next.coach.index, 0)
+    assert.deepEqual(next.errors, [])
+    assert.equal((await local(next, '96')).coach.index, 1)
+  }
+})
 
 test('English recognition can split a spoken total into hundreds and units without changing an addition', async () => {
   const words = 'I double 48 and got 96 then I added 48 and got 100 and 38'
@@ -135,6 +182,7 @@ test('a model cannot pick its own lower target or supply an unstated notebook an
   const checks = new Map()
   runCalculator(JSON.stringify({ expressions: ['48*2'] }), checks)
   const turn = {
+    audioTag: null,
     prompt: 'तुमने डबल किया।', ready: true, finalStepId: 'a', targetExpression: '48*2', answerRevisionQuote: null, answer: null,
     steps: [{ id: 'a', quote: transcript, meaning: 'डबल किया', expression: '48*2', correctionQuote: null,
       status: 'verified', statedResult: null, statedResultQuote: null, answerQuote: null }]

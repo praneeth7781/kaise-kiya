@@ -14,8 +14,9 @@ test('the tutor controls the actual reply and receives earlier work without any 
     assert.equal(transcript, quote)
     assert.deepEqual(context.steps, [])
     assert.equal(context.lesson.question, openingQuestion)
-    return partial
+    return { ...partial, audioTag: 'curious' }
   } })
+  assert.equal(first.audioTag, 'curious')
   assert.equal(first.prompt, partial.prompt)
   assert.equal(first.ready, false)
   const words = 'फिर 48 और जोड़े'
@@ -28,6 +29,7 @@ test('the tutor controls the actual reply and receives earlier work without any 
     return finished
   } })
   assert.equal(next.prompt, finished.prompt)
+  assert.equal(next.audioTag, undefined)
   assert.equal(next.ready, true)
   assert.deepEqual(next.steps, finished.steps)
 })

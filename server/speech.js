@@ -1,5 +1,6 @@
 import { isLanguage } from '../src/languages.js'
 import { spokenEquation } from '../src/coaching.js'
+import { audioTags } from '../src/audioTags.js'
 import { readJson, reply, checkJsonPost } from './http.js'
 
 export const defaultVoiceProvider = 'elevenlabs'
@@ -75,8 +76,9 @@ export function createSpeechMiddleware({ env = {}, readFlags = () => localFlags(
     } catch (error) {
       return fail(error.status === 413 ? 413 : 400, 'invalid_request')
     }
-    const { language, text } = body || {}
-    if (!isLanguage(language) || typeof text !== 'string' || !text.trim() || text.length > 500)
+    const { language, text, audioTag } = body || {}
+    if (!isLanguage(language) || typeof text !== 'string' || !text.trim() || text.length > 500 ||
+        /[\[\]]/.test(text) || (audioTag != null && !audioTags.includes(audioTag)))
       return fail(400, 'invalid_request')
 
     const provider = await active()
@@ -95,7 +97,8 @@ export function createSpeechMiddleware({ env = {}, readFlags = () => localFlags(
     const deadline = setTimeout(abort, timeoutMs)
     try {
       const render = provider === 'elevenlabs' ? elevenLabsSpeech : sarvamSpeech
-      const audio = await render(spokenEquation(text, language), language, env, controller.signal, fetchImpl)
+      const cue = provider === 'elevenlabs' && audioTag ? `[${audioTag}] ` : ''
+      const audio = await render(cue + spokenEquation(text, language), language, env, controller.signal, fetchImpl)
       if (!audio.length) throw new Error('Empty audio')
       if (response.destroyed) return
       response.writeHead(200, {
