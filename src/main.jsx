@@ -496,19 +496,52 @@ function Practice({ family }) {
   }
   submitRef.current = submit
 
+  // On the phone a tool opens below the lesson, so scroll until its bottom edge
+  // is on screen and the question moves up out of the way.
+  function revealTools(then) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      then?.()
+      if (mobile) panel.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+    }))
+  }
+
+  // The phone keyboard covers the bottom of the page. Once it is up, scroll so the
+  // typing box and its send button sit just above it.
+  function liftAboveKeyboard() {
+    const view = window.visualViewport
+    const lift = () => {
+      const form = textBox.current?.closest('form')
+      if (!form) return
+      const bottom = view ? view.offsetTop + view.height : window.innerHeight
+      const overflow = form.getBoundingClientRect().bottom - bottom + 12
+      if (overflow > 0) window.scrollBy({ top: overflow, behavior: 'smooth' })
+    }
+    view?.addEventListener('resize', lift, { once: true })
+    setTimeout(lift, 400)
+  }
+
   function toggleBoard() {
     if (!drawing) {
       stopAudio()
-      setTimeout(() => panel.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60)
+      revealTools()
     }
     setInput(drawing ? 'mic' : 'board')
+  }
+
+  function toggleKeypad() {
+    if (!keypad) revealTools()
+    setInput(keypad ? 'mic' : 'pad')
   }
 
   function toggleTyping() {
     if (!typing) {
       setDraft(interim || failed?.text || draft)
       stopAudio()
-      requestAnimationFrame(() => textBox.current?.focus())
+      if (mobile) requestAnimationFrame(() => {
+        textBox.current?.focus()
+        liftAboveKeyboard()
+      })
+      else requestAnimationFrame(() => textBox.current?.focus())
     }
     setInput(typing ? 'mic' : 'text')
   }
@@ -680,7 +713,7 @@ function Practice({ family }) {
               </form>}
               {!listening && !busy && !ready && <div className="input-methods">
                 {activeMic}
-                {mobile && <button onClick={() => setInput(keypad ? 'mic' : 'pad')} aria-expanded={keypad}
+                {mobile && <button onClick={toggleKeypad} aria-expanded={keypad}
                   aria-label={ui.keypad} title={ui.keypad}><Calculator size={22} /></button>}
                 <button onClick={toggleBoard} aria-expanded={drawing} aria-label={drawing ? ui.closeBoard : ui.draw}>
                   {drawing ? <X size={18} /> : <PenLine size={20} />}{!mobile && (drawing ? ui.closeTyping : ui.board)}
