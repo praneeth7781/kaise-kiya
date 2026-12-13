@@ -13,6 +13,7 @@ import { languages, languageFor } from './languages.js'
 import { normalizeDigits } from './numbers.js'
 import { makeLesson, questionFor } from './lesson.js'
 import { createVoice, watchVoiceMode } from './voice.js'
+import { lessonAudioTag } from './audioTags.js'
 import { journeyAt } from './journeys.js'
 import { approaches, spokenEquation, voiceCommand } from './coaching.js'
 import {
@@ -204,7 +205,6 @@ function Practice({ family }) {
   const lesson = run && activeLesson(run)
   const question = questionFor(lesson || story, language)
   const prompt = done ? ui.finishedPrompt : run ? currentPrompt(run, language) : question
-  const replayKind = run?.session.hearing ? 'hearing' : 'fixed'
   const at = run && phases.indexOf(run.phase)
   const busy = checking || finishing
   const unsure = (translating && run.notation.feedback) || run?.pendingNumber || run?.session.hearing || run?.coach?.wrong != null ||
@@ -280,11 +280,11 @@ function Practice({ family }) {
     setDialog(null)
   }
 
-  function say(text, kind = 'fixed', replay = false) {
+  function say(text, kind = 'fixed', replay = false, audioTag) {
     setReading(-1)
     setSpeechError('')
     if (replay && data.muted) setData(value => ({ ...value, muted: false }))
-    if (!data.muted || replay) voice.current.speak(text, kind)
+    if (!data.muted || replay) voice.current.speak(text, kind, { audioTag })
   }
 
   function readStep(index, all) {
@@ -296,14 +296,20 @@ function Practice({ family }) {
     setReading(index)
     const text = [row.correctionQuote || row.quote, row.equation]
       .map(part => spokenEquation(part, language)).join(language === 'hi' ? '। ' : '. ')
-    voice.current.speak(text, 'notebook', () => all ? readStep(index + 1, true) : setReading(-1))
+    voice.current.speak(text, 'notebook', { onDone: () => all ? readStep(index + 1, true) : setReading(-1) })
   }
 
-  function announce(next) {
-    if (next.phase === 'done') return say(ui.finishedPrompt)
+  function announce(next, replay = false) {
+    if (!next) return say(question, 'fixed', replay)
+    if (next.phase === 'done') return say(ui.finishedPrompt, 'fixed', replay, lessonAudioTag(next))
     const kind = next.session.hearing ? 'hearing' : next.session.history.length ? 'tutor' : 'fixed'
-    const cue = next.session.ready && !next.notation?.pending ? ' ' + ui.nextCue : ''
-    say(currentPrompt(next, language) + cue, kind)
+    const cue = !replay && next.session.ready && !next.notation?.pending ? ' ' + ui.nextCue : ''
+    say(currentPrompt(next, language) + cue, kind, replay, lessonAudioTag(next))
+  }
+
+  function announceTeaching(next, replay = false) {
+    const audioTag = next.phase === 'done' ? 'giggles' : next.feedback ? undefined : 'curious'
+    say(teachingPrompt(next, language), 'tutor', replay, audioTag)
   }
 
   function apply(next, announceTurn = true) {
@@ -423,7 +429,7 @@ function Practice({ family }) {
     resetControls()
     setGame(next)
     setDialog('teach')
-    say(teachingPrompt(next, language), 'tutor')
+    announceTeaching(next)
   }
 
   async function submit(text, details) {
@@ -439,7 +445,7 @@ function Practice({ family }) {
     }
     const command = voiceCommand(text)
     if (dialog === 'teach') {
-      if (command === 'repeat' || command === 'question') return say(teachingPrompt(game, language), 'tutor', true)
+      if (command === 'repeat' || command === 'question') return announceTeaching(game, true)
       let next = teachTurn(game, text, details, language)
       if (next.feedback === 'interpret') {
         const controller = new AbortController()
@@ -455,11 +461,11 @@ function Practice({ family }) {
       setDraft('')
       setInterim(text)
       if (next.phase === 'done') setData(value => recordTeaching(value, next.method))
-      return say(teachingPrompt(next, language), 'tutor')
+      return announceTeaching(next)
     }
     if (dialog || profile || !run) return
     if (teachMethod && /^(చీక[ుూ]కి నేర్పు|teach (chiku|cheeku)|चीकू को सिखा[ओऊएँ]*)[.!।]?$/iu.test(text)) return teach(teachMethod)
-    if (command === 'repeat') return say(prompt, replayKind, true)
+    if (command === 'repeat') return announce(run, true)
     if (command === 'question') return say(question, 'fixed', true)
     if (!command && !details?.uncertainNumbers?.length && !run.coach && paper.current?.correct(text)) {
       setDraft('')
@@ -574,7 +580,7 @@ function Practice({ family }) {
               setSpeechError('')
               setData(value => ({ ...value, muted: true }))
             } else if (profile || listening || checking) setData(value => ({ ...value, muted: false }))
-            else say(prompt, replayKind, true)
+            else announce(run, true)
           }}>
           {data.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>}
@@ -621,7 +627,7 @@ function Practice({ family }) {
                   <p>{prompt === question ? ui.explain : prompt}</p>
                   {!listening && !busy && (prompt !== question || ready) &&
                     <button className={'listen-link' + (speaking ? ' playing' : '')} aria-label={ui.replay}
-                      onClick={() => say(prompt, replayKind, true)}><Volume2 size={20} /></button>}
+                      onClick={() => announce(run, true)}><Volume2 size={20} /></button>}
                 </div>
                 {translating && !listening && !busy && <div className="tools">
                   <button className="listen-link" onClick={() => submit('show me')}><Lightbulb size={18} />{ui.showStep}</button>
@@ -687,7 +693,7 @@ function Practice({ family }) {
       </div>}
       {dialog === 'browserInstall' && <p>{ui.installMenu}</p>}
       {dialog === 'teach' && <Teaching game={game} prompt={teachingPrompt(game, language)} busy={busy}
-        listening={listening} speaking={speaking} replay={() => say(teachingPrompt(game, language), 'tutor', true)}
+        listening={listening} speaking={speaking} replay={() => announceTeaching(game, true)}
         finish={() => showDialog(null)}>
         <div className="command-mic">{activeMic}<span>{busy ? ui.checking : startingMic ? ui.startingMic : listening ? ui.micStop : ui.speak}</span></div>
         {interim && <p className="transcript">{interim}</p>}

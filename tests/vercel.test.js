@@ -35,7 +35,7 @@ test('Vercel Node entry point preserves routing, JSON limits and interpreter res
   process.env.OPENAI_MODEL = 'local-model'
   const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({
     status: 'completed', output: [{ type: 'message', role: 'assistant',
-      content: [{ type: 'output_text', text: JSON.stringify({ ...turn, finalStepId: null, targetExpression: null, answerRevisionQuote: null }) }] }],
+      content: [{ type: 'output_text', text: JSON.stringify({ ...turn, audioTag: null, finalStepId: null, targetExpression: null, answerRevisionQuote: null }) }] }],
   }))
   const { default: handler } = await import('../api/interpret.js')
 

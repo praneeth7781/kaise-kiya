@@ -10,6 +10,7 @@ import { tutorSchema } from '../server/tutorSchema.js'
 const context = { lesson: lessonContext, steps: [], history: [], answer: null, prompt: openingQuestion }
 const input = { transcript: 'मेरा हिसाब 90', context }
 const baseTurn = {
+  audioTag: null,
   prompt: 'यह रकम कैसे निकाली?',
   ready: false,
   finalStepId: null,
@@ -85,6 +86,16 @@ test('the model decides the reply to a bare answer without inventing a calculati
     schema: tutorSchema
   })
   assert.deepEqual(JSON.parse(h.requests[0].input[0].content), input)
+})
+
+test('delivery stays separate from the prompt and playful cues are suppressed on unfinished work', async () => {
+  const h = harness(attempt => response(message({
+    ...baseTurn, audioTag: 'giggles', prompt: (attempt === 1 ? '[giggles] ' : '') + baseTurn.prompt
+  })))
+  const res = await h.invoke()
+  assert.equal(h.requests.length, 2)
+  assert.equal(res.payload.prompt, baseTurn.prompt)
+  assert.equal(res.payload.audioTag, undefined)
 })
 
 test('an unfinished reply that only echoes the method gets a model-generated follow-up', async () => {
@@ -298,7 +309,7 @@ test('language-aware tutor turns validate all three scripts and keep the legacy 
     const translations = { ...prompts }
     delete translations[language]
     const h = harness(attempt => response(message({
-      ...baseTurn, prompt, translations: attempt === 1 ? { ...translations, [Object.keys(translations)[0]]: prompt } : translations
+      ...baseTurn, audioTag: 'curious', prompt, translations: attempt === 1 ? { ...translations, [Object.keys(translations)[0]]: prompt } : translations
     })))
     assert.equal((await h.invoke({ ...input, language: 'fr' })).status, 400)
     assert.equal(h.requests.length, 0)
@@ -311,6 +322,7 @@ test('language-aware tutor turns validate all three scripts and keep the legacy 
     assert.deepEqual(request.text.format.schema.properties.translations.required.sort(), Object.keys(translations).sort())
     assert.equal(res.payload.prompt, prompt)
     assert.deepEqual(res.payload.translations, translations)
+    assert.equal(res.payload.audioTag, 'curious')
     assert.equal(res.payload.alternatePrompt, language === 'en' ? prompts.hi : prompts.en)
     assert.deepEqual(res.payload.answer, baseTurn.answer)
   }

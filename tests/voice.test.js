@@ -481,6 +481,28 @@ test('dynamic replies use Sarvam once, including replay, in the selected languag
   }
 })
 
+test('only ElevenLabs caches distinct deliveries, and failed synthesis speaks plain text', async () => {
+  const { Audio, players } = makePlayers()
+  const calls = []
+  const { voice, spoken } = harness({ Audio, fetch: async (_, options) => {
+    const body = JSON.parse(options.body)
+    calls.push(body)
+    return body.audioTag === 'giggles' ? new Response(null, { status: 503 }) : new Response('mp3')
+  } }, 'en')
+  const text = 'I get it!'
+  voice.setProvider('sarvam')
+  await voice.speak(text, 'tutor', { audioTag: 'excited' })
+  voice.setProvider('elevenlabs')
+  for (const audioTag of ['excited', undefined, 'excited', 'giggles'])
+    await voice.speak(text, 'tutor', { audioTag })
+  assert.deepEqual(calls.map(c => c.audioTag), [undefined, 'excited', undefined, 'giggles'])
+  assert.ok(calls.every(c => c.text === text))
+  assert.notEqual(players[1].src, players[2].src)
+  assert.equal(players[1].src, players[3].src)
+  assert.equal(spoken[0].text, text)
+  voice.destroy()
+})
+
 test('ElevenLabs uses its own voice for fixed prompts and never replays Sarvam audio', async () => {
   const {Audio, players} = makePlayers()
   const calls = []

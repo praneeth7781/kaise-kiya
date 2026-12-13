@@ -309,8 +309,9 @@ export function createVoice(callbacks = {}, browser = window) {
     try { current.mic.stop() } catch { finish(current) }
   }
 
-  async function speak(text, kind = 'fixed', onDone) {
-    if (!text || pending?.text === text) return
+  async function speak(text, kind = 'fixed', { onDone, audioTag } = {}) {
+    const script = JSON.stringify({ text, language, provider, audioTag: provider === 'elevenlabs' ? audioTag : undefined })
+    if (!text || pending?.script === script) return
     if (session) cancelListening()
     cancelSpeech()
     const paperText = language === 'hi' && kind === 'fixed' ? text.replace(/4\s*[×x]\s*39/gi, 'चार गुणा उनतालीस') : text
@@ -392,19 +393,18 @@ export function createVoice(callbacks = {}, browser = window) {
 
     if (provider === 'sarvam' && clip) return play(bundled(clip), () => speakText())
     if (!provider || kind === 'hearing' || kind === 'notebook') return speakLocally()
-    const replayKey = provider + ':' + text
-    if (replays.has(replayKey)) return play(replays.get(replayKey), speakLocally)
+    if (replays.has(script)) return play(replays.get(script), speakLocally)
     if (!browser.fetch || browser.navigator?.onLine === false) return speakLocally()
 
     const controller = new AbortController()
-    pending = { controller, text }
+    pending = { controller, script }
     const timeout = setTimeout(() => controller.abort(), 6000)
     let src
     try {
       const response = await browser.fetch('/api/speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, language, provider }),
+        body: script,
         signal: controller.signal
       })
       if (!response.ok) throw new Error('Speech unavailable')
@@ -423,7 +423,7 @@ export function createVoice(callbacks = {}, browser = window) {
       URL.revokeObjectURL(replays.get(oldest))
       replays.delete(oldest)
     }
-    replays.set(replayKey, src)
+    replays.set(script, src)
     play(src, speakLocally)
   }
 

@@ -7,6 +7,7 @@ import { changeMethod, currentPrompt, giveHint, nextStage, startRun, takeTurn, v
 import { loadBooks, recommendation, recordRun, spokenStory } from '../src/workbook.js'
 import { calculate, runCalculator } from '../server/calculator.js'
 import { checkedTurn } from '../server/tutorSchema.js'
+import { lessonAudioTag } from '../src/audioTags.js'
 
 const mango = makeLesson('mangoes', 48, 3)
 const rounding = 'तीन किलो पचास के भाव से डेढ़ सौ, हर किलो दो रुपये सस्ता है, इसलिए कुल छह घटाए।'
@@ -16,6 +17,18 @@ async function turns(run, ...texts) {
   for (const text of texts) run = await local(run, text)
   return run
 }
+
+test('delivery follows the current lesson prompt, including local questions and notation retries', async () => {
+  const start = startRun(mango)
+  assert.equal(lessonAudioTag(await local(start, '144')), 'curious')
+  const solved = await local(start, doubling)
+  assert.equal(lessonAudioTag(solved), 'excited')
+  const session = { ...solved.session, localChecks: false, audioTag: 'giggles' }
+  const run = { ...solved, session }
+  assert.equal(lessonAudioTag(run), 'giggles')
+  assert.equal(lessonAudioTag({ ...run, notation: { pending: true } }), 'curious')
+  assert.equal(lessonAudioTag({ ...run, notation: { pending: true, feedback: 'result' } }), undefined)
+})
 
 test('a damaged checkpoint does not prevent another learner from resuming', async () => {
   const run = await local(changeMethod(startRun(mango), 'double'), '96')
@@ -169,6 +182,7 @@ test('a model cannot pick its own lower target or supply an unstated notebook an
   const checks = new Map()
   runCalculator(JSON.stringify({ expressions: ['48*2'] }), checks)
   const turn = {
+    audioTag: null,
     prompt: 'तुमने डबल किया।', ready: true, finalStepId: 'a', targetExpression: '48*2', answerRevisionQuote: null, answer: null,
     steps: [{ id: 'a', quote: transcript, meaning: 'डबल किया', expression: '48*2', correctionQuote: null,
       status: 'verified', statedResult: null, statedResultQuote: null, answerQuote: null }]

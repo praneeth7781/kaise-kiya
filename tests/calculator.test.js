@@ -49,6 +49,7 @@ test('tool errors are data for the model and never become successful calculation
 const context = { lesson: lessonContext, steps: [], answer: null, history: [], prompt: openingQuestion }
 const child = 'मैंने 40 और 8 करके 3 किलो के 144 निकाले'
 const successful = {
+  audioTag: 'excited',
   prompt: 'तुमने दाम को बाँट कर फिर पूरी रकम निकाली!',
   ready: true,
   finalStepId: 'split',
@@ -78,6 +79,7 @@ test('completing a novel method needs fresh tool evidence for its exact expressi
   runCalculator(JSON.stringify({ expressions: ['48*3'] }), proofs)
   const verified = submit(successful)
   assert.equal(verified.ready, true)
+  assert.equal(verified.audioTag, 'excited')
   assert.deepEqual(
     verified.steps.map((s) => s.equation),
     ['(40 + 8) × 3 = 144']
@@ -220,6 +222,7 @@ test('a prior standalone answer can become an explicitly identified subtotal or 
   )
   const text = 'वह जवाब छोड़ दो'
   const withdrawal = {
+    audioTag: null,
     prompt: 'ठीक है, तुमने हिसाब कैसे शुरू किया?',
     ready: false,
     targetExpression: null,
