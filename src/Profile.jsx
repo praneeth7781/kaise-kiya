@@ -117,25 +117,30 @@ function PracticeHistory({ book, independent, rounds, mobile }) {
   const ui = useCopy()
   const [expanded, setExpanded] = useState(false)
   const recent = expanded ? book.history : book.history.slice(0, 3)
+  const entries = recent.map(entry => {
+    const { lesson, method } = entry.attempts[0]
+    return <details className="review" key={entry.date}>
+      <summary>
+        {mobile && <span className="place-tile"><StoryArt item={lesson.item} /></span>}
+        <span>{ui.stories[lesson.item].title}<small>{formula(lesson)} · {ui.methods[method]}</small></span>
+        <time>{new Date(entry.date).toLocaleDateString(ui.language + '-IN', { day: 'numeric', month: 'short' })}</time>
+        <ChevronRight size={18} />
+      </summary>
+      <Results attempts={entry.attempts} />
+    </details>
+  })
+  const more = book.history.length > 3 && <button className={mobile ? "text-link" : "listen-link"} aria-expanded={expanded}
+    onClick={() => setExpanded(!expanded)}>{expanded ? ui.showFewer : ui.allRounds(book.history.length)}</button>
+  if (mobile) return <section className="history-list">
+    <p className="history-note">{book.history.length ? ui.record(independent, book.history.length) : ui.empty}</p>
+    {!!entries.length && <div className="card review-list">{entries}</div>}
+    {more}
+  </section>
   return <section className="profile-list">
-    {mobile ? <div className="book-note"><Chiku mood={rounds ? 'happy' : 'hello'} />
-      <h2>{ui.rounds} · {rounds}</h2></div> :
-      <h2><BookOpen size={22} />{rounds > book.history.length ? ui.recentRounds : ui.past}</h2>}
+    <h2><BookOpen size={22} />{rounds > book.history.length ? ui.recentRounds : ui.past}</h2>
     <p className="muted">{book.history.length ? ui.record(independent, book.history.length) : ui.empty}</p>
-    {recent.map(entry => {
-      const { lesson, method } = entry.attempts[0]
-      return <details className="review" key={entry.date}>
-        <summary>
-          {mobile && <StoryArt item={lesson.item} illustration />}
-          <span>{ui.stories[lesson.item].title}<small>{formula(lesson)} · {ui.methods[method]}</small></span>
-          <time>{new Date(entry.date).toLocaleDateString(ui.language + '-IN', { day: 'numeric', month: 'short' })}</time>
-          <ChevronRight size={18} />
-        </summary>
-        <Results attempts={entry.attempts} />
-      </details>
-    })}
-    {book.history.length > 3 && <button className="listen-link" aria-expanded={expanded}
-      onClick={() => setExpanded(!expanded)}>{expanded ? ui.showFewer : ui.allRounds(book.history.length)}</button>}
+    {entries}
+    {more}
   </section>
 }
 

@@ -8,7 +8,7 @@ import { product } from './lesson.js'
 import { identifyMethod } from './coaching.js'
 import { phases, activeLesson, visibleRows } from './practice.js'
 import { useCopy } from './copy.js'
-import { Chiku } from './Neighbourhood.jsx'
+import { Chiku, StoryArt } from './Neighbourhood.jsx'
 
 const storyIcons = { mangoes: Store, notebooks: NotebookPen, tickets: Bus, sweets: Candy, cricket: Trophy }
 
@@ -40,7 +40,8 @@ export function ProblemCard({ lesson, phase, coach, method, children }) {
   const label = practice ? (phase === 'guided' ? ui.methods[method] : ui.chooseMethod) : ui.stories[item].title
   return <section className="problem">
     <div className="row-heading">
-      <span className="question-label"><Icon size={19} />{label}</span>
+      <span className="question-label">{!practice && <span className="label-tile" aria-hidden><StoryArt item={item} /></span>}
+        <Icon size={19} />{label}</span>
       {children}
     </div>
     {practice ? <div className="abstract">

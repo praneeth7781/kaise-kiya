@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   ArrowRight, Check, ChevronRight, Dices, House, Lock, Map, NotebookPen, Pencil, Search, Star, UserRound, Volume2, X
 } from 'lucide-react'
@@ -32,11 +32,47 @@ export function TabBar({ view, go }) {
   const ui = useCopy()
   const tabs = [['practice', House, ui.homeTab], ['places', Map, ui.places],
     ['notebook', NotebookPen, ui.myNotebook], ['profile', UserRound, ui.profile]]
+  const current = Math.max(0, tabs.findIndex(([id]) => id === view))
+  const [held, setHeld] = useState(null)
+  const nav = useRef(null)
+  const pointer = useRef(null)
+  const shown = held ?? current
+
+  // Slide a finger along the bar: the highlight follows it and the tab under it opens on release.
+  function tabAt(x) {
+    const box = nav.current.getBoundingClientRect()
+    return Math.min(tabs.length - 1, Math.max(0, Math.floor((x - box.left) / box.width * tabs.length)))
+  }
+  function down(event) {
+    if (event.button > 0) return
+    pointer.current = event.pointerId
+    nav.current.setPointerCapture(event.pointerId)
+    setHeld(tabAt(event.clientX))
+  }
+  function move(event) {
+    if (pointer.current === event.pointerId) setHeld(tabAt(event.clientX))
+  }
+  function up(event) {
+    if (pointer.current !== event.pointerId) return
+    pointer.current = null
+    const index = tabAt(event.clientX)
+    setHeld(null)
+    if (index !== current) go(tabs[index][0])
+  }
+  function cancel() {
+    pointer.current = null
+    setHeld(null)
+  }
+
   return <footer className="tab-footer">
-    <nav className="tabbar" aria-label={ui.tabs}>
-      {tabs.map(([id, Icon, label]) => <button key={id} aria-current={view === id ? 'page' : undefined}
-        aria-label={label} onClick={() => go(id)}>
-        <Icon size={view === id ? 18 : 19} aria-hidden />{view === id && <span aria-hidden>{label}</span>}
+    <nav className={'tabbar' + (held === null ? '' : ' sliding')} aria-label={ui.tabs} ref={nav}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}
+      style={{ '--tab': shown, '--tabs': tabs.length }}>
+      <span className="tab-indicator" aria-hidden />
+      {tabs.map(([id, Icon, label], i) => <button key={id} aria-current={view === id ? 'page' : undefined}
+        className={i === shown ? 'shown' : undefined}
+        onClick={event => { if (event.detail === 0 && view !== id) go(id) }}>
+        <Icon size={20} aria-hidden /><span>{label}</span>
       </button>)}
     </nav>
   </footer>
@@ -148,7 +184,7 @@ export function Places({ book, story, ask, custom }) {
     <PlaceList book={book} filter={filter} choose={item => ask(recommendation(book, item).story)} />
     <h2 className="section-label">{ui.makeOwn}</h2>
     <div className="make-own">
-      <button onClick={() => ask(shuffleStory(story, book))}>
+      <button onClick={() => ask(shuffleStory(story, book), true)}>
         <Dices size={18} aria-hidden /><b>{ui.newNumbers}</b><small>{ui.newNumbersHint}</small>
       </button>
       <button onClick={custom}>

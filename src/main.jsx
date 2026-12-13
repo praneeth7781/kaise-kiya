@@ -26,7 +26,7 @@ import { avatarFor, practiceDays, recommendation, recordRun, recordTeaching, spo
 import { Home, Places, Reward, shuffleStory, TabBar } from './Screens.jsx'
 import { Dialog, Journey, PracticeInfo, ProblemCard, Summary, Working } from './Notebook.jsx'
 import { Avatar, AvatarPicker, LearnerNames, Profile } from './Profile.jsx'
-import { Chiku, MethodBook, Neighbourhood, StoryArt, Teaching } from './Neighbourhood.jsx'
+import { Chiku, MethodBook, Neighbourhood, Teaching } from './Neighbourhood.jsx'
 import { startTeaching, teachingPrompt, teachTurn, interpretTeaching } from './teaching.js'
 import { inviteNotation, notationTurn } from './notation.js'
 import { PaperCheck } from './PaperCheck.jsx'
@@ -63,27 +63,7 @@ function StoryOptions({ story, choose, customise, book }) {
   </>
 }
 
-function OpenNotebook({ story, begin, listen, speaking, children }) {
-  const ui = useCopy()
-  return <section className="open-notebook">
-    <div className="ruled-page">
-      <ProblemCard lesson={story}>
-        <button className="keyboard-start" onClick={() => begin('pad')} aria-label={ui.keypad}><Keyboard size={21} /></button>
-        <button className="listen-link" onClick={listen} aria-label={ui.listen} aria-pressed={speaking}>
-          {speaking ? <Square size={16} fill="currentColor" /> : <Volume2 size={22} />}
-        </button>
-      </ProblemCard>
-      <div className="drawing"><StoryArt item={story.item} illustration /></div>
-      {children}
-      <button className="start explain-aloud" onClick={() => begin('mic')}>
-        <span className="voice-visual"><Wave /><span className="mic"><Mic size={32} /></span><Wave flip /></span>
-        {ui.explainAloud}
-      </button>
-    </div>
-  </section>
-}
-
-function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn, mobile }) {
+function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn }) {
   const ui = useCopy()
   const { saved } = book
   const next = recommendation(book)
@@ -91,10 +71,6 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
   const pickUp = saved && <button className="resume" onClick={resume}>
     <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
   </button>
-  if (mobile) return <OpenNotebook story={story} begin={begin} listen={listen} speaking={speaking}>
-    {pickUp}
-    {suggested && <p className="practice-why">{suggestion(next, ui)}</p>}
-  </OpenNotebook>
   return <section className="workspace picker">
     <div className="paper">
       <ProblemCard lesson={story}>
@@ -158,8 +134,7 @@ function Practice({ family }) {
   const [view, setView] = useState('practice')
   const profile = view !== 'practice'
   const placesView = mobile && view === 'places'
-  const [asking, setAsking] = useState(false)
-  const homeScreen = mobile && !run && !asking && !profile
+  const homeScreen = mobile && !run
   const notebook = mobile && view === 'notebook'
   const replacement = useRef(null)
   const [dialog, setDialog] = useState(null)
@@ -322,18 +297,18 @@ function Practice({ family }) {
     window.scrollTo(0, 0)
   }
 
-  function ask(selected) {
-    showDialog(null)
+  // Every way into a lesson on the phone (a place, Start, Continue, new numbers or
+  // your own question) opens the same lesson screen. The place in progress resumes.
+  function ask(selected, fresh = false) {
+    showView('practice')
+    if (book.saved && !fresh && book.saved.story.item === selected.item) return resume()
     setStory(selected)
-    setView('practice')
-    setAsking(true)
-    window.scrollTo(0, 0)
+    if (!book.saved) return begin(selected)
+    replacement.current = undefined
+    showDialog('replace')
   }
 
-  function openTab(next) {
-    if (next === 'practice') setAsking(false)
-    showView(next)
-  }
+  const openTab = showView
 
   function startFromProfile(selected) {
     showView('practice')
@@ -350,7 +325,6 @@ function Practice({ family }) {
 
   function goHome(selected) {
     setView('practice')
-    setAsking(false)
     resetPractice(data, selected)
   }
 
@@ -558,8 +532,6 @@ function Practice({ family }) {
     <header className="topbar"><div className="topbar-inner">
       {mobile && inLesson ?
           <button className="lesson-back" aria-label={ui.back} onClick={() => goHome()}><X size={22} /></button> :
-        mobile && !run && !profile && asking ?
-          <button className="lesson-back" aria-label={ui.back} onClick={() => { stopAudio(); setAsking(false) }}><X size={22} /></button> :
           <button className="brand" onClick={() => goHome()} aria-label={ui.home}>
             <AudioLines size={22} />Kaise Kiya<span>?</span>
           </button>}
@@ -734,7 +706,7 @@ function Practice({ family }) {
         </div>
         <p className="sample">{customLesson ? questionFor(customLesson, language) : ui.range}</p>
         <button className="button primary" disabled={!customLesson || listening}
-          onClick={() => { if (mobile) ask(customLesson); else { setStory(customLesson); showDialog(null) } }}>{ui.selectStory} <Check size={18} /></button>
+          onClick={() => { if (mobile) ask(customLesson, true); else { setStory(customLesson); showDialog(null) } }}>{ui.selectStory} <Check size={18} /></button>
       </>}
       {dialog === 'methods' && <>
         <p className="muted">{ui.methodIntro}</p>
