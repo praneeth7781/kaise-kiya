@@ -3,39 +3,43 @@ import { Check, Volume2 } from 'lucide-react'
 import { useCopy } from './copy.js'
 import { recommendation } from './workbook.js'
 
+// Chiku is a small screen with a friendly face. Moods: hello, talking, listening, thinking, curious, happy.
+const ink = '#3d46b8'
+const faces = {
+  hello: { eyes: 1, brows: ['M32 40Q38 37 44 39.5', 'M56 39.5Q62 37 68 40'], mouth: <path d="M44 64Q50 69 56 64" /> },
+  listening: { eyes: 7.2 / 6.5, brows: ['M32 37Q38 33 44 36', 'M56 36Q62 33 68 37'], mouth: <ellipse cx="50" cy="66" rx="3.2" ry="3.8" fill={ink} stroke="none" /> },
+  thinking: { eyes: 1, look: [1.2, -1.2], brows: ['M32 41L44 40.5', 'M56 38Q62 33 68 37'], mouth: <path d="M45 66Q51 64 56 65" /> },
+}
+faces.curious = faces.thinking
+faces.talking = { ...faces.hello, mouth: <ellipse className="chiku-mouth" cx="50" cy="65" rx="4" ry="3.2" fill={ink} stroke="none" /> }
+
 export function Chiku({ mood = 'hello' }) {
   const happy = mood === 'happy'
-  const curious = mood === 'curious'
-  return <svg className={'chiku chiku-' + mood} viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="#162d56" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-    <ellipse cx="60" cy="109" rx="34" ry="5" fill="#254479" opacity=".12" stroke="none"/>
-    <g className="bird">
-      <path d="M49 97v11l-7 1m23-12v11l7 1" strokeWidth="4"/>
-      <path d="M35 86Q15 87 10 73Q6 95 32 99L23 102Q44 108 50 96" fill="#158caa"/>
-      <path d="M30 64Q21 102 58 102Q95 103 88 63" fill="#2383cf"/>
-      <ellipse cx="61" cy="86" rx="19" ry="14" fill="#bde9ff" stroke="none"/>
-      <path d="M76 78Q91 99 102 83Q96 72 84 66" fill="#2158a8" className="wing"/>
-      <path d="M44 75Q34 94 22 86Q24 71 34 68" fill="#2158a8"/>
-      <path d="M37 68Q29 75 13 70L19 77L14 82Q27 83 40 75M35 67Q61 78 86 66L86 74Q63 86 35 76Z" fill="#ff7045"/>
-      <g className="bird-head">
-        <path d="M53 32L42 15m14 14L56 9m3 23L69 14"/>
-        {[41, 56, 70].map((x,i) => <circle key={x} cx={x} cy={i === 1 ? 8 : 13} r="5" fill="#2bcfa6"/>)}
-        <path fill="#339ef1" d="M27 56C25 36 40 23 59 23C81 22 95 36 94 56Q94 75 61 75Q26 75 27 56Z"/>
-        <path fill="#fcfaff" stroke="none" d="M33 56C33 35 51 30 61 46C71 30 89 35 89 56Q89 71 61 72Q33 71 33 56"/>
-        {[47,76].map(x => <g key={x}>
-          {happy ? <path d={`M${x-6} 53q6 -9 12 0`} strokeWidth="3.6"/> :
-            <g className="bird-eye"><ellipse cx={x} cy="51" rx="5" ry="6.7" fill="#152c4b" stroke="none"/>
-              <circle cx={x+1} cy="48.5" r="1.8" fill="#fff" stroke="none"/></g>}
-          <ellipse cx={x < 60 ? 40 : 82} cy="60" rx="4.4" ry="2.5" fill="#ffa88e" stroke="none"/>
+  const face = faces[mood] || faces.hello
+  return <svg className={'chiku chiku-' + mood} viewBox="-10 -8 120 116" aria-hidden="true" fill="none"
+    stroke={ink} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+    <g className="chiku-body">
+      <rect x="10" y="16" width="80" height="76" rx="26" fill="#fff" stroke="#e4e4e7" strokeWidth="2" />
+      <rect x="18" y="24" width="64" height="60" rx="20" fill="#eef0ff" stroke="none" />
+      {happy ? <>
+        <path d="M32 53Q38 45 44 53M56 53Q62 45 68 53" strokeWidth="3.2" />
+        <path d="M32 38Q38 35 44 37.5M56 37.5Q62 35 68 38" />
+        <path d="M41 61Q50 75 59 61Z" fill={ink} stroke="none" />
+        <path d="M45.5 67.5Q50 64.5 54.5 67.5Q50 71 45.5 67.5Z" fill="#ff7d86" stroke="none" />
+      </> : <>
+        {[38, 62].map(x => <g key={x} className="chiku-eye" stroke="none">
+          <ellipse cx={x} cy="52" rx="5" ry={6.5 * (face.eyes || 1)} fill={ink} />
+          <circle cx={x + 1.6 + (face.look?.[0] || 0)} cy={49.6 + (face.look?.[1] || 0)} r="1.7" fill="#fff" />
         </g>)}
-        <path d="M53 58Q61 51 69 58Q61 71 53 58Z" fill="#ffc438" strokeWidth="2"/>
-        {(happy || mood === 'talking') && <path d="M54 59H68Q61 73 54 59Z" fill="#ef7742" strokeWidth="1.8" className="beak"/>}
-        {curious && <path d="M70 39q6 -5 12 -2"/>}
-      </g>
+        {face.brows.map(d => <path key={d} d={d} />)}
+        {face.mouth}
+      </>}
+      {[29, 71].map(x => <ellipse key={x} cx={x} cy="61" rx="5.5" ry="3.2" fill="#9aa3ff" stroke="none" opacity={happy ? .55 : .35} />)}
     </g>
-    {happy && <path d="M14 23l2 7 7 2-7 2-2 7-2-7-7-2 7-2ZM102 12l2 8 8 2-8 2-2 8-2-8-8-2 8-2Z" stroke="#ea9419" fill="#ffdb60"/>}
-    {mood === 'listening' && <path d="M103 40q9 8 0 17m5-24q17 15 0 31" stroke="#2259be" strokeWidth="4"/>}
-    {mood === 'thinking' && [0,1,2].map(i => <circle key={i} cx={86+i*12} cy={18-i*3} r="4" fill="#2259be" stroke="none" style={{ animationDelay: i*.16+'s' }}/>)}
-    {curious && <path d="M97 18c1-10 18-7 12 3l-6 6v3m0 7v1" stroke="#2259be" strokeWidth="4"/>}
+    {happy && <path d="M2 12l1.6 5 5 1.6-5 1.6L2 25l-1.6-4.8-5-1.6 5-1.6ZM100 4l1.6 5 5 1.6-5 1.6-1.6 5-1.6-5-5-1.6 5-1.6Z" fill="#f2b53a" stroke="none" />}
+    {mood === 'listening' && <path className="chiku-ear" d="M96 44q5 8 0 16M100 39q9 13 0 26" stroke="#5e6ad2" strokeWidth="2.6" />}
+    {mood === 'thinking' && [0, 1, 2].map(i => <circle key={i} className="chiku-dot" cx={86 + i * 8} cy={10 - i * 3} r="3" fill="#5e6ad2" stroke="none" style={{ animationDelay: i * .16 + 's' }} />)}
+    {mood === 'curious' && <path d="M94 6c1-8 13-6 9 2l-4 4v2m0 5v1" stroke="#5e6ad2" strokeWidth="3" />}
   </svg>
 }
 

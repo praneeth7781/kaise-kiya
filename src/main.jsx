@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Calculator, Check, ChevronDown, ChevronRight, CircleHelp, Delete, Dices,
-  Download, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Mic, Pencil, Play, RotateCcw,
-  NotebookPen, Repeat2, Send, Share, Square, SquarePlus, UserRound, Volume2, VolumeX, X
+  Download, House, Keyboard, Languages, Lightbulb, ListOrdered, LoaderCircle, Map, Mic, Pencil, Play, RotateCcw,
+  NotebookPen, Send, Share, Square, SquarePlus, UserRound, Volume2, VolumeX, X
 } from 'lucide-react'
 import '@fontsource-variable/baloo-2/wght.css'
+import '@fontsource-variable/inter/wght.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource-variable/noto-sans-devanagari/wght.css'
 import '@fontsource-variable/noto-sans-telugu/wght.css'
@@ -33,6 +34,7 @@ import { copy, CopyContext, useCopy } from './copy.js'
 import './style.css'
 import './neighbourhood.css'
 import './mobile.css'
+import './theme.css'
 
 const phone = window.matchMedia('(max-width: 760px)')
 function watchPhone(notify) {
@@ -69,7 +71,7 @@ function StoryOptions({ story, choose, customise, book }) {
   </>
 }
 
-function OpenNotebook({ story, begin, listen, speaking, changeStory, notebook, children }) {
+function OpenNotebook({ story, begin, listen, speaking, changeStory, notebook, profile, children }) {
   const ui = useCopy()
   return <section className="open-notebook">
     <div className="ruled-page">
@@ -87,13 +89,17 @@ function OpenNotebook({ story, begin, listen, speaking, changeStory, notebook, c
       </button>
     </div>
     <footer>
-      <button onClick={changeStory}><Repeat2 size={19} />{ui.changeStory}</button>
-      <button onClick={notebook}><NotebookPen size={19} />{ui.myNotebook}</button>
+      <nav className="tabbar" aria-label={ui.tabs}>
+        <button aria-current="page"><House size={18} />{ui.homeTab}</button>
+        <button onClick={changeStory} aria-label={ui.places}><Map size={19} /></button>
+        <button onClick={notebook} aria-label={ui.myNotebook}><NotebookPen size={19} /></button>
+        <button onClick={profile} aria-label={ui.profile}><UserRound size={19} /></button>
+      </nav>
     </footer>
   </section>
 }
 
-function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn, mobile, changeStory, notebook }) {
+function StoryPicker({ story, choose, customise, begin, book, resume, listen, speaking, teach, install, parent, signedIn, mobile, changeStory, notebook, profile }) {
   const ui = useCopy()
   const { saved } = book
   const next = recommendation(book)
@@ -102,7 +108,7 @@ function StoryPicker({ story, choose, customise, begin, book, resume, listen, sp
     <BookOpen size={22} /><span>{ui.resume}<small>{ui.stories[saved.story.item].title} · {ui.phaseTitles[phases.indexOf(saved.phase)]}</small></span><ArrowRight size={20} />
   </button>
   if (mobile) return <OpenNotebook story={story} begin={begin} listen={listen} speaking={speaking}
-    changeStory={changeStory} notebook={notebook}>
+    changeStory={changeStory} notebook={notebook} profile={profile}>
     {pickUp}
     {suggested && <p className="practice-why">{suggestion(next, ui)}</p>}
   </OpenNotebook>
@@ -600,7 +606,7 @@ function Practice({ family }) {
         {micError && <p className="error">{micError}</p>}
       </> : <>
         {!run ? <StoryPicker story={story} choose={chooseStory} mobile={mobile}
-          changeStory={() => showDialog('stories')} notebook={() => showView('notebook')}
+          changeStory={() => showDialog('stories')} notebook={() => showView('notebook')} profile={() => showView('profile')}
           customise={() => showDialog('custom')} begin={startStory}
           parent={() => showDialog('family')} signedIn={!!family.id}
           book={book} resume={resume} listen={() => speaking ? stopAudio() : say(question, 'fixed', true)} speaking={speaking} teach={teach}
