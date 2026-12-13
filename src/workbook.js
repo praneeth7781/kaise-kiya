@@ -1,5 +1,5 @@
 import { translator } from './languages.js'
-import { validRun, nextStory } from './practice.js'
+import { validRound, validRun, nextStory } from './practice.js'
 import { makeLesson, stories, validLesson } from './lesson.js'
 import { readNumbers } from './numbers.js'
 import { journeyAt, paths } from './journeys.js'
@@ -25,15 +25,20 @@ export function loadBooks(cached) {
     books: Array.from({ length: learnerCount }, () => ({ saved: null, history: [] })) }
   try {
     const data = cached || JSON.parse(localStorage.getItem(storageKey))
-    if (!Number.isInteger(data?.active) || !initial.books[data.active] || data.books?.length !== learnerCount) return initial
+    if (!Number.isInteger(data?.active) || !initial.books[data.active] || !Array.isArray(data.books) || data.books.length !== learnerCount) return initial
     if (data.names !== undefined) data.names = initial.books.map((_, i) => learnerName(data.names?.[i]))
     if (data.avatars !== undefined) data.avatars = initial.books.map((_, i) => avatarFor(data, i))
-    for (const book of data.books) {
-      if (!validRun(book.saved)) book.saved = null
-      book.history = book.history.filter(entry => entry.attempts.length === 3 &&
-        entry.attempts.every(a => validLesson(a.lesson) && Array.isArray(a.equations)))
-      if (!book.progress && book.history.length) book.progress = book.history.reduceRight(addPractice, {})
-    }
+    data.books = data.books.map(book => {
+      const saved = validRun(book?.saved) ? book.saved : null
+      const history = Array.isArray(book?.history) ? book.history.filter(entry => validRound(entry, 3)) : []
+      const progress = book?.progress
+      if (progress && Object.entries(progress.examples || {}).every(([id, example]) =>
+        history.length && Object.hasOwn(methods, id) && validLesson(example?.lesson) &&
+        Array.isArray(example.equations) && example.equations.every(line => typeof line === 'string'))) {
+        return { saved, history, progress }
+      }
+      return history.length ? { saved, history, progress: history.reduceRight(addPractice, {}) } : { saved, history }
+    })
     return data
   } catch {
     return initial

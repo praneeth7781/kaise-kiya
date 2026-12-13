@@ -17,6 +17,40 @@ async function turns(run, ...texts) {
   return run
 }
 
+test('a damaged checkpoint does not prevent another learner from resuming', async () => {
+  const run = await local(changeMethod(startRun(mango), 'double'), '96')
+  const data = recordRun(loadBooks(), run)
+  data.books[1] = null
+  data.books[2].saved = { ...run, coach: { ...run.coach, rows: [null] } }
+  const restored = loadBooks(JSON.parse(JSON.stringify(data)))
+  assert.deepEqual(restored.books[0].saved, run)
+  assert.deepEqual(restored.books[1], { saved: null, history: [] })
+  assert.equal(restored.books[2].saved, null)
+})
+
+test('only resumable coaching, number confirmations and notation are loaded', async () => {
+  const run = startRun(mango)
+  const hearing = await local(run, '48', { uncertainNumbers: [{ start: 0, end: 2 }] })
+  assert.ok(validRun(hearing))
+  hearing.session.hearing.spans = []
+  assert.equal(validRun(hearing), false)
+  assert.equal(validRun({ ...run, session: { ...run.session, localChecks: true } }), false)
+  assert.equal(validRun({ ...run, notation: { pending: true, written: ['shown'] } }), false)
+  const guided = changeMethod(run, 'double')
+  guided.coach.plan = []
+  assert.equal(validRun(guided), false)
+})
+
+test('overflowing numbers do not become saved mistakes or advance a guided answer', async () => {
+  const run = changeMethod(startRun(mango), 'double')
+  for (const text of ['9'.repeat(4000), '९'.repeat(350) + ' sorry 96', '౯'.repeat(350) + '/2']) {
+    const next = await local(run, text)
+    assert.equal(next.coach.index, 0)
+    assert.deepEqual(next.errors, [])
+    assert.equal((await local(next, '96')).coach.index, 1)
+  }
+})
+
 test('English recognition can split a spoken total into hundreds and units without changing an addition', async () => {
   const words = 'I double 48 and got 96 then I added 48 and got 100 and 38'
   const attempt = await local(startRun(mango), words)

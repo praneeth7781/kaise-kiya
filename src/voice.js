@@ -225,12 +225,20 @@ export function createVoice(callbacks = {}, browser = window) {
     current.mic = { stop: () => send('stop'), abort: () => send('abort') }
     current.disconnect = () => browser.removeEventListener('kaise-speech', receive)
     browser.addEventListener('kaise-speech', receive)
-    current.noWords = setTimeout(() => fail(current, micErrors['audio-capture']), 30000)
-    try { send('start') } catch { fail(current, micErrors['audio-capture']) }
+    send('start')
   }
 
   function listen(current) {
     if (session !== current) return
+    try {
+      if (apple) listenOnPhone(current)
+      else listenInBrowser(current)
+    } catch (error) {
+      if (session === current) fail(current, micErrors[error?.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'])
+    }
+  }
+
+  function listenInBrowser(current) {
     const mic = new Recognition()
     current.mic = mic
     mic.lang = locale
@@ -240,7 +248,7 @@ export function createVoice(callbacks = {}, browser = window) {
     const started = Date.now()
     const active = () => session === current && current.mic === mic
     mic.onstart = () => {
-      if (active() && current.finishing) mic.stop()
+      if (active() && current.finishing) stopMic(current)
     }
     mic.onresult = event => {
       if (!active()) return
@@ -267,19 +275,20 @@ export function createVoice(callbacks = {}, browser = window) {
       current.partial = []
       current.restart = setTimeout(() => listen(current), 200)
     }
-    try { mic.start() } catch { fail(current, micRetry) }
+    mic.start()
   }
 
   function start(autoStop = false) {
     if (session) return
     cancelSpeech()
     if (!supported) return callbacks.onError?.(noMic, '')
-    session = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null, autoStop }
+    const current = { completed: retrySegments, partial: [], rapidEnds: 0, finishing: false, mic: null, autoStop }
+    session = current
     retrySegments = []
     callbacks.onInterim?.(words(session.completed))
     callbacks.onListening?.(true, Boolean(apple))
-    if (apple) return listenOnPhone(session)
-    listen(session)
+    current.noWords = setTimeout(() => fail(current, micErrors['audio-capture']), 30000)
+    listen(current)
   }
 
   function stop() {
@@ -287,11 +296,16 @@ export function createVoice(callbacks = {}, browser = window) {
     if (!current || current.finishing) return
     current.finishing = true
     clearTimeout(current.restart)
+    clearTimeout(current.noWords)
     if (!current.mic) return finish(current)
     // stop() allows a delayed final result. Some engines omit the end event.
     current.stopDeadline = setTimeout(() => {
       if (session === current) finish(current)
     }, 2500)
+    stopMic(current)
+  }
+
+  function stopMic(current) {
     try { current.mic.stop() } catch { finish(current) }
   }
 

@@ -111,6 +111,37 @@ test('iPhone permission failures lead to actionable instructions and can be retr
   assert.match(errors[1].message, /Speech Recognition.*iPhone Settings/)
 })
 
+test('blocked or stalled browser recognition releases the mic for another turn', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let blocked = true
+  const { voice, errors, listening } = harness({ SpeechRecognition: class {
+    constructor() { if (blocked) throw new DOMException('Blocked', 'NotAllowedError') }
+    start() {}
+    abort() {}
+  } }, 'en')
+  voice.start()
+  assert.match(errors[0].message, /Allow microphone/)
+  blocked = false
+  voice.start()
+  t.mock.timers.tick(30000)
+  assert.deepEqual(listening, [true, false, true, false])
+  assert.equal(errors.length, 2)
+  voice.start()
+  voice.cancelListening()
+  t.mock.timers.tick(30000)
+  assert.equal(errors.length, 2)
+})
+
+test('a late start after stop cannot leave the mic stuck finishing', () => {
+  const { voice, mics, listening, errors } = harness()
+  voice.start()
+  voice.stop()
+  mics[0].stop = () => { throw new Error('Already stopped') }
+  mics[0].onstart()
+  assert.deepEqual(listening, [true, false])
+  assert.equal(errors.length, 1)
+})
+
 test('thinking pauses keep a turn open; a late final replaces its interim result after stop', async () => {
   const { voice, mics, submissions, listening, previews } = harness()
   voice.start()

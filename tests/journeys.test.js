@@ -60,6 +60,13 @@ for (const [kind, { methods }] of Object.entries(paths)) {
   })
 }
 
+test('typed division stays an operation when checking equal sharing offline', async () => {
+  const run = startRun(journeyAt('sweets', 0, 0))
+  const solved = await local(run, '6*10=60;72-60=12;12/6=2;10+2=12')
+  assert.equal(solved.session.ready, true)
+  assert.equal(solved.session.steps[2].equation, '12 ÷ 6 = 2')
+})
+
 test('an unrelated matching total fails the paper check and repeating a problem cannot finish it', async () => {
   const lesson = makeLesson('practice', 24, 4)
   const run = startRun(lesson)
