@@ -48,7 +48,9 @@ final class SpeechInput: NSObject, WKScriptMessageHandler {
         guard turn == id else { return }
         guard microphone else { return finish("error", "not-allowed") }
         let permission = await withCheckedContinuation { reply in
-            SFSpeechRecognizer.requestAuthorization { reply.resume(returning: $0) }
+            SFSpeechRecognizer.requestAuthorization { @Sendable status in
+                reply.resume(returning: status)
+            }
         }
         guard turn == id else { return }
         guard permission == .authorized else { return finish("error", "service-not-allowed") }
