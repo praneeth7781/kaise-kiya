@@ -4,6 +4,9 @@
     "api/speech.js": {
       "regions": ["bom1"]
     },
+    "api/transcribe.js": {
+      "regions": ["bom1"]
+    },
     "api/family.js": {
       "regions": ["bom1"],
       "includeFiles": "server/supabase-ca.crt"

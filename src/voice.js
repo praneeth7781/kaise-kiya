@@ -2,6 +2,7 @@ import { languageFor, translator } from './languages.js'
 import { spokenEquation } from './coaching.js'
 import { readNumbers } from './numbers.js'
 import { findPromptClip } from './promptClips.js'
+import { openRecorder } from './recorder.js'
 
 function words(segments) {
   return segments.map(segment => segment[0].transcript).join(' ')
@@ -120,7 +121,11 @@ export function createVoice(callbacks = {}, browser = window) {
     'Audio took too long to start. Tap “Listen again”.',
     'ఆడియో మొదలవడానికి ఆలస్యమైంది. “మళ్లీ విను” నొక్కు.')
   const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
-  const supported = Boolean(apple || Recognition) && browser.isSecureContext !== false
+  // Apple has no Telugu recognition, so Telugu answers are recorded here and
+  // transcribed on the server. Hindi and English keep using the device.
+  const recordsOnServer = language === 'te' && Boolean(browser.navigator?.mediaDevices?.getUserMedia &&
+    (browser.AudioContext || browser.webkitAudioContext) && browser.fetch && browser.Blob)
+  const supported = Boolean(recordsOnServer || apple || Recognition) && browser.isSecureContext !== false
   const synthesis = browser.speechSynthesis
   function deviceVoice() {
     try {
@@ -231,11 +236,66 @@ export function createVoice(callbacks = {}, browser = window) {
   function listen(current) {
     if (session !== current) return
     try {
-      if (apple) listenOnPhone(current)
+      if (recordsOnServer) listenWithServer(current)
+      else if (apple) listenOnPhone(current)
       else listenInBrowser(current)
     } catch (error) {
       if (session === current) fail(current, micErrors[error?.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'])
     }
+  }
+
+  function listenWithServer(current) {
+    const active = () => session === current
+    const recorder = openRecorder(browser, {
+      onSpeech() {
+        if (!active()) return
+        clearTimeout(current.noWords)
+      },
+      onQuiet() { if (active() && current.autoStop && !current.finishing) stop() },
+      onLimit() { if (active() && !current.finishing) stop() },
+    })
+    const controller = new AbortController()
+    let opened = false
+    let sent = false
+    async function send() {
+      if (!opened || sent) return
+      sent = true
+      const wav = recorder.finish()
+      if (!wav) return active() && fail(current, micRetry)
+      try {
+        const response = await browser.fetch('/api/transcribe?language=' + language, {
+          method: 'POST',
+          headers: { 'Content-Type': 'audio/wav' },
+          body: wav,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+        })
+        if (!response.ok) throw new Error('Transcription unavailable')
+        const { text } = await response.json()
+        if (!active()) return
+        if (typeof text === 'string' && text.trim()) current.partial = [[{ transcript: text.trim(), confidence: 0 }]]
+        finish(current)
+      } catch {
+        if (active()) fail(current, micErrors.network)
+      }
+    }
+    current.stopWait = 17000
+    current.mic = {
+      stop: send,
+      abort() {
+        controller.abort()
+        recorder.abort()
+      },
+    }
+    recorder.ready.then(() => {
+      if (!active()) return recorder.abort()
+      opened = true
+      if (current.finishing) return send()
+      clearTimeout(current.noWords)
+      current.noWords = setTimeout(() => fail(current, micRetry), 15000)
+      callbacks.onListening?.(true)
+    }, error => {
+      if (active()) fail(current, micErrors[error?.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture'])
+    })
   }
 
   function listenInBrowser(current) {
@@ -286,7 +346,7 @@ export function createVoice(callbacks = {}, browser = window) {
     session = current
     retrySegments = []
     callbacks.onInterim?.(words(session.completed))
-    callbacks.onListening?.(true, Boolean(apple))
+    callbacks.onListening?.(true, Boolean(apple || recordsOnServer))
     current.noWords = setTimeout(() => fail(current, micErrors['audio-capture']), 30000)
     listen(current)
   }
@@ -301,7 +361,7 @@ export function createVoice(callbacks = {}, browser = window) {
     // stop() allows a delayed final result. Some engines omit the end event.
     current.stopDeadline = setTimeout(() => {
       if (session === current) finish(current)
-    }, 2500)
+    }, current.stopWait || 2500)
     stopMic(current)
   }
 

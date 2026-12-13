@@ -53,7 +53,7 @@ private struct PracticeBrowser: UIViewRepresentable {
 }
 
 @MainActor
-private final class PracticePage: NSObject, ObservableObject, WKNavigationDelegate {
+private final class PracticePage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     enum State { case loading, ready, failed }
 
     let webView: WKWebView
@@ -78,6 +78,7 @@ private final class PracticePage: NSObject, ObservableObject, WKNavigationDelega
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = false
         webView.publisher(for: \.underPageBackgroundColor)
@@ -114,6 +115,13 @@ private final class PracticePage: NSObject, ObservableObject, WKNavigationDelega
             return .cancel
         }
         return .allow
+    }
+
+    // Telugu answers are recorded by the page, because Apple has no Telugu
+    // recognition. Let our own page use the microphone without a second prompt.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        type == .microphone && origin.host == home.host ? .grant : .deny
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
