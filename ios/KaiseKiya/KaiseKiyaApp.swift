@@ -79,6 +79,7 @@ private final class PracticePage: NSObject, ObservableObject, WKNavigationDelega
         super.init()
         webView.navigationDelegate = self
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.bounces = false
         webView.publisher(for: \.underPageBackgroundColor)
             .map { Color(uiColor: $0) }
             .assign(to: &$background)
